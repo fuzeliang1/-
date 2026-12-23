@@ -64,6 +64,11 @@ h1 span:nth-child(2){transform:rotate(3deg) translateY(-.05em) scale(1.06)}
 h1 span:nth-child(3){transform:rotate(-2deg) translateY(.04em)}
 h1 span:nth-child(4){transform:rotate(5deg) translateY(-.02em)}
 #record{display:flex;flex-wrap:wrap;justify-content:center;gap:0 20px;margin-top:4px;font-size:21px;text-shadow:0 1px 3px #05343f,0 0 14px #05343f}
+/* 離下一頂用星星換的帽子還有多遠 */
+#rec-hat{display:flex;align-items:center;gap:8px;margin-left:-8px}
+#rec-hat .rail{position:relative;inset:auto;width:96px;background:#05343fd9}
+#rec-hat .rail i{background:var(--sun)}
+#rec-hat>svg{width:36px;height:36px;margin-block:-5px;filter:drop-shadow(0 1px 3px #05343f);animation:wiggle 3s infinite}
 /* 角落：珍珠、分享、聲音 */
 #s-title>#corner{position:absolute;z-index:1;top:var(--t);left:var(--l);right:var(--r);display:flex;align-items:center;gap:10px}
 #corner .ico{width:46px;height:46px;border-radius:15px}
@@ -97,10 +102,11 @@ kbd{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 
 kbd svg{width:16px;height:16px}
 [data-input=key] .t,[data-input=touch] .k{display:none!important}
 
-/* 道具的作用：左排是撿的，右排是路上遇到的 */
-#s-title>#tips{list-style:none;display:grid;grid:repeat(5,auto)/auto-flow auto;gap:7px 18px;margin-bottom:auto;padding:12px 18px 12px 13px;border-radius:18px;background:#05343fd9;font-size:15px;line-height:1.2;text-align:left;white-space:nowrap}
+/* 道具的作用：左排是撿的，中間是踩上去的，右排是有獎的；最下面是狂潮 */
+#s-title>#tips{list-style:none;display:grid;grid:repeat(5,auto)/auto-flow auto;gap:7px 16px;margin-bottom:auto;padding:12px 18px 12px 13px;border-radius:18px;background:#05343fd9;font-size:15px;line-height:1.2;text-align:left;white-space:nowrap}
 #tips li{display:flex;align-items:center;gap:8px}
 #tips svg{width:25px;height:25px;flex:none}
+#tips li:last-child{grid-area:5/1/6/4;justify-content:center;margin:2px -4px -3px;padding:3px 0 4px;border-radius:10px;background:#ff8a3c2e}
 
 /* 載入 */
 #loading{width:min(420px,80%);padding-bottom:min(8vh,60px)}
@@ -142,6 +148,24 @@ kbd svg{width:16px;height:16px}
 .cells i.on{background:linear-gradient(#ff9ac2,#f0408a)}
 .cells i.lost{animation:lost .5s}
 #hpbar.hit{animation:jolt .12s 3}
+/* 追小偷：螃蟹越靠越近，底下的線是剩下的時間 */
+#hunt{position:absolute;left:50%;top:calc(var(--t) + 44px);translate:-50% 0;width:clamp(150px,24vw,250px);height:46px;padding:0 10px;border-radius:16px;background:#05343fd9;container-type:inline-size;transform-origin:50% 0;animation:popin .3s ease-out}
+#hunt svg{position:absolute;bottom:11px;left:0;width:34px;height:27px;transform:translateX(calc(var(--k,0)*(100cqi - 66px)));transition:transform .12s linear}
+#hunt .thief{left:auto;right:8px;width:38px;height:38px;bottom:8px;transform:none;animation:bob .28s infinite alternate ease-in-out}
+#hunt .rail{inset:auto 10px 5px;height:6px;padding:0;border-radius:3px;background:#ffffff2b}
+#hunt .rail i{border-radius:3px;background:#5fe0cf;transform:scaleX(var(--left,1))}
+#hunt:not([hidden])~#pops{top:max(27%,calc(var(--t) + 104px + 1em))}
+#hunt.late .rail i{background:#ff7469;animation:blink .25s infinite alternate}
+#hunt.near{box-shadow:0 0 0 3px var(--sun),0 0 16px #ffb52e}
+#hunt.near .thief{animation:shake .16s infinite}
+#hunt.got{background:var(--sun);animation:pop .3s,popout .3s .32s ease-in both}
+#hunt.got .thief{animation:spin .55s ease-out both}
+#hunt.gone{animation:popout .3s .3s ease-in both}
+#hunt.gone .thief{animation:flee .4s ease-in both}
+#s-run:has(:is(#intro.on,#bang.on)) #hunt:not(.got){opacity:0}
+/* 墨漬：貼著邊和上半部，螃蟹前面的路留得出來 */
+#ink{position:absolute;inset:0;overflow:hidden}
+#ink span{position:absolute;width:calc(var(--z)*(.46vw + .54vh));aspect-ratio:1;translate:-50% -50%;opacity:.94;transform:translateY(calc((1 - var(--ink,0))*9vh)) rotate(var(--r,0deg)) scale(clamp(0,(var(--ink,0) - var(--a))*3.2,1));transition:transform .16s ease-out}
 #bag{display:flex;align-items:center;gap:10px}
 #bag:not(:has(>:not([hidden]))){display:none}
 #letters{display:flex;gap:4px}
@@ -174,7 +198,7 @@ kbd svg{width:16px;height:16px}
 #combo{--c:#bff5ea;position:relative;display:grid;place-items:center;width:clamp(68px,13vmin,104px);aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--c) calc(var(--k,0)*1turn),#05343f9c 0);transition:opacity .2s,scale .2s}
 #combo::before{content:"";position:absolute;inset:7%;border-radius:50%;background:#05343fe0}
 #combo.off{opacity:0;scale:.6}
-#combo b{position:relative;font-size:clamp(35px,6.8vmin,55px);line-height:1;color:var(--c);padding-bottom:.06em;letter-spacing:-.03em}
+#combo b{position:relative;font-size:clamp(32px,6.8vmin,55px);line-height:1;color:var(--c);padding-bottom:.06em;letter-spacing:-.03em}
 #combo em{position:absolute;left:-.9em;bottom:-.72em;padding:4px 8px 5px;border-radius:10px;background:var(--sun);color:var(--sea);font-size:clamp(15px,2.6vmin,20px);font-style:normal;font-weight:900;line-height:1;rotate:-6deg}
 #combo.last{animation:shake .2s infinite}
 
@@ -330,6 +354,21 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 #o-togo .cells{display:flex;align-items:center;gap:4px;height:44px}
 #o-togo .cells svg{width:46px;height:43px;margin-right:4px}
 #o-togo .cells i{height:20px;background:#06303b}#o-togo .cells i.on{background:linear-gradient(#ff9ac2,#f0408a)}
+/* 下一個快到手的東西：掛在面板外面的小牌子，圈圈補滿就是你的 */
+@property --wish{syntax:'<number>';inherits:true;initial-value:0}
+.wish{position:absolute;z-index:1;display:flex;align-items:center;gap:8px;height:64px;padding:0 15px 0 5px;border-radius:32px;background:#05343fee;color:var(--foam);font-size:20px;font-weight:900;line-height:1;white-space:nowrap;box-shadow:0 8px 20px #02202a66;visibility:hidden}
+.wish.in{visibility:visible;animation:stampin .45s cubic-bezier(.2,1.6,.4,1) both}
+.wish .ring{display:grid;place-items:center;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle,#0a4c59 21.5px,#0000 22px),conic-gradient(var(--sun) calc(var(--wish,0)*1turn),#ffffff2b 0);transition:--wish .7s cubic-bezier(.3,.7,.3,1)}
+.wish .art{width:40px;height:40px}
+.wish:not(.can) .art{filter:saturate(.7) brightness(.85)}
+.wish b,.wish .pearl{display:inline-flex;align-items:center;gap:5px}
+.wish b svg{width:22px;height:22px}
+.wish>svg{width:26px;height:26px}
+.wish:hover{background:#0a4c59}
+.wish.can{background:var(--sun);color:var(--sea);animation:beat .7s infinite alternate ease-in-out}
+.wish.can .ring{background:var(--sea)}
+.wish.can .pearl{padding:5px 10px 6px 8px;border-radius:12px;background:var(--sea);color:var(--sun)}
+.look{animation:pop .45s .15s}
 .paper{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .paper i{position:absolute;top:-20px;left:var(--x);width:9px;height:15px;border-radius:2px;background:var(--c);animation:fall var(--t) var(--d) linear both}
 
@@ -358,7 +397,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 .panel .shake{animation:shake .3s}
 /* 分頁 */
 .tabs{display:flex;gap:4px;margin-right:auto;padding:4px;border-radius:16px;background:#06303b}
-.tabs button{min-height:40px;padding:0 18px 2px;border-radius:12px;background:none;color:#bfeee6;font-size:19px;font-weight:900;line-height:1;white-space:nowrap}
+.tabs button{min-width:44px;min-height:44px;padding:0 18px 2px;border-radius:12px;background:none;color:#bfeee6;font-size:19px;font-weight:900;line-height:1;white-space:nowrap}
 .tabs button:hover{background:var(--sea2)}
 .tabs [aria-selected=true]{background:var(--foam);color:var(--sea)}
 /* 結算時跳出來的成就卡 */
@@ -473,6 +512,8 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 #b-play:disabled{background:#0d4654;box-shadow:none;color:#a9d8d2;cursor:default}
 #m-info .buy{display:grid;gap:7px;justify-items:center;text-align:center}
 
+@keyframes spin{to{transform:rotate(720deg) scale(.7)}}
+@keyframes flee{30%{transform:translateX(-5px) scaleX(.9)}to{opacity:0;transform:translateX(70px)}}
 @keyframes sheen{from{transform:translateX(-90px)}to{transform:translateX(420px)}}
 @keyframes shake{25%{translate:-3px 0}75%{translate:3px 0}}
 @keyframes jolt{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
@@ -492,6 +533,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 @keyframes stampin{0%{opacity:0;transform:scale(2)}60%{opacity:1;transform:scale(.9)}}
 @keyframes ring{from{opacity:1;transform:scale(.5)}to{opacity:0;transform:scale(1.75)}}
 @keyframes rise{from{opacity:0;transform:translateY(46px) scale(.96)}}
+@keyframes beat{to{transform:scale(1.07) rotate(-2deg)}}
 @keyframes glow{to{box-shadow:0 5px 0 var(--coral2),0 0 0 5px #ffd2577a,0 12px 22px #02202a55}}
 @keyframes beckon{50%{transform:scale(1.09);box-shadow:0 5px 0 var(--coral2),0 0 0 7px #ffffff38}}
 @keyframes bob{to{transform:translateY(-4px)}}
@@ -538,6 +580,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
   .chap h3{font-size:25px;left:24px}
   .chap.rev h3{right:24px}
 }
+@media (orientation:landscape){.wish{left:calc(100% + 14px);top:0}}
 @media (orientation:landscape) and (max-height:480px){
   h1{width:auto;flex-wrap:nowrap;font-size:min(10.6vw,26vh)}
   #record{margin-top:4px;font-size:18px}
@@ -574,11 +617,13 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
   #s-shop,#s-quest{padding-top:max(2px,env(safe-area-inset-top,0px));padding-bottom:max(6px,env(safe-area-inset-bottom,0px))}
   #s-shop .panel,#s-quest .panel{padding:4px 14px 9px}
   .top{margin-bottom:5px}
-  .top .ico{width:42px;height:42px;border-radius:14px}
-  .tabs{padding:3px}
-  .tabs button{min-height:36px;font-size:16px}
-  #b-daily{min-height:40px;margin-bottom:6px}
+  .top .ico{width:44px;height:44px;border-radius:14px}
+  .tabs{padding:1px}
+  .tabs button{font-size:17px}
+  #b-daily{min-height:44px;margin-bottom:6px;padding-inline:10px;gap:7px;font-size:17px;white-space:nowrap}
+  #b-daily>svg{width:26px;height:26px}
   .achs{gap:5px}
+  .wish{top:112px}
   .ach{padding:4px 12px 5px 7px}
   .ach>svg{width:32px;height:32px}
   /* 矮螢幕：圖在左，名字和價格疊在右 */
@@ -586,19 +631,19 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
   #s-shop li{grid-template:1fr auto/minmax(0,84px) minmax(0,1fr);gap:4px 8px;padding:10px;border-radius:18px;align-items:center;min-height:136px}
   #s-shop li .art{grid-area:1/1/3/2;width:100%}
   #s-shop h3{font-size:17px;align-self:end}
-  #s-shop .btn{min-height:42px;font-size:18px;gap:6px;padding-inline:4px}
+  #s-shop .btn{min-height:44px;font-size:18px;gap:6px;padding-inline:4px}
   #s-shop #shells .btn,#s-shop #hats .btn{font-size:16px}
   .able{left:6px;top:6px;width:32px;height:32px;padding:6px}
   #s-shop #pets li{grid-template:none;padding-block:12px}
   #s-shop #pets li .art{grid-area:auto;width:96px}
   #q-body{gap:10px}
   #s-quest ul{gap:7px}
-  #s-quest li{padding:4px 11px;gap:11px;border-radius:16px;--q:44px}
+  #s-quest li{padding:3px 11px;gap:11px;border-radius:16px;--q:44px}
   #q-mis li{--q:60px}
-  #q-ups .btn{width:98px;min-height:40px;font-size:17px}
+  #q-ups .btn{width:98px;min-height:44px;font-size:17px}
   #q-ach strong{margin-bottom:3px;font-size:16px}
   #m-bar{padding-bottom:4px}
-  #m-bar .ico{width:42px;height:42px;border-radius:14px}
+  #m-bar .ico{width:44px;height:44px;border-radius:14px}
   #m-info .hd{font-size:20px}
   #b-play{min-height:54px;font-size:23px}
   #s-run{--tt:52px;--bt:54px}
@@ -628,6 +673,9 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
   #s-run{--tt:calc(var(--t) + 142px);--bt:calc(var(--t) + 142px)}
   .result,#s-win{place-items:end center;padding-left:var(--l);background:linear-gradient(#03252e00 36%,#03252eb8)}
   .achs{left:var(--l);justify-items:center}
+  .wish{right:2px;bottom:calc(100% + 20px)}
+  #hunt{top:calc(var(--t) + 134px)}
+  #hunt:not([hidden])~#pops{top:max(27%,calc(var(--t) + 192px + 1em))}
   /* 面板壓矮一點，上面才看得到螃蟹 */
   .result .panel{width:min(480px,100%);gap:10px;padding-block:12px 18px}
   .result h2{font-size:min(30px,7.6cqi)}
@@ -646,21 +694,43 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
   #purse em{right:0;top:calc(100% + 5px);font-size:18px}   /* 直式左邊有分數，改放在珍珠下面 */
   /* 開場卡和大字出現時，旁邊的小東西先讓開 */
   :is(#bag,#gauge,#combo,#pows,#chase){transition:opacity .2s}
-  #s-run:has(#intro.on) :is(#bag,#gauge,#combo,#chase),#s-run:has(#bang.on:not(.combo)) :is(#pows,#combo){opacity:0}
+  #s-run:has(#intro.on) :is(#bag,#gauge,#combo,#chase,#pows),#s-run:has(#bang.on:not(.combo)) :is(#pows,#combo){opacity:0}
   #intro{top:calc(var(--t) + 104px)}
 }
 @media (max-width:719px){#hint{font-size:18px}#s-run:has(#hint.on) #chip{bottom:calc(var(--b) + 74px)}}
-@media (orientation:landscape) and (min-height:600px) and (min-width:1100px){#s-title>#tips{gap:10px 22px;padding:15px 22px 15px 16px;font-size:17px}#tips svg{width:29px;height:29px}}
-@media (orientation:landscape) and (max-height:480px){#s-title>#tips{gap:4px 14px;padding-block:9px}}
-@media (orientation:portrait) and (max-height:760px),(orientation:landscape) and (max-width:780px){#s-title>#tips{gap:3px 10px;padding:8px 11px 8px 9px;font-size:13px}#tips li{gap:6px}#tips svg{width:20px;height:20px}}
+@media (orientation:landscape) and (min-height:600px) and (min-width:1100px){#s-title>#tips{gap:10px 20px;padding:15px 20px 15px 16px;font-size:16px}#tips svg{width:29px;height:29px}}
+@media (orientation:landscape) and (max-height:480px){#s-title>#tips{gap:4px 12px;padding-block:9px}}
+@media (orientation:portrait) and (max-width:480px),(orientation:landscape) and (max-width:950px){#s-title>#tips{gap:5px 11px;padding:10px 13px 10px 11px;font-size:13.5px}#tips li{gap:6px}#tips svg{width:22px;height:22px}}
+@media (orientation:portrait) and (max-height:760px),(orientation:landscape) and (max-width:780px){#s-title>#tips{gap:3px 8px;padding:8px 10px;font-size:13px}#tips li{gap:4px}#tips svg{width:19px;height:19px}}
 @media (orientation:portrait) and (max-height:760px){#s-title>#tips{margin-top:-10px}}
+/* 最窄的手機：分頁自己一行，數字縮小才不會擠出去 */
+@media (max-width:360px){
+  #bag{flex-direction:column;align-items:flex-start;gap:5px}#hunt{width:140px}
+  .top{flex-wrap:wrap;gap:8px}.top .pearl{margin-right:auto;font-size:20px}.tabs{order:1;flex:1 0 100%}.tabs button{flex:1}
+  #m-goals{gap:5px}#m-goals li{padding-inline:2px;font-size:19px}#m-goals li>span{gap:4px}#m-goals svg{width:25px;height:25px}#b-play{min-width:100px}
+  .mis{gap:5px}.mis li{gap:3px;padding-inline:1px;font-size:12.5px}.mis svg,.mis .pearl svg{width:17px;height:17px}.mis .pearl{gap:2px}
+  .stats:has(:nth-child(4)) div{padding-inline:1px;gap:3px}.stats:has(:nth-child(4)) svg{width:19px;height:19px}
+  #s-quest li{gap:10px;padding-inline:10px}#q-ach strong{font-size:16px}#q-ups .btn{width:88px}
+  .achs:has(:nth-child(2)) .ach{padding:5px 9px 6px 7px}.achs:has(:nth-child(2)) .pearl svg{display:none}
+}
+/* 矮的直式手機：結算面板壓矮，成就卡只留圖和獎金排成一列，上面才放得下 */
+@media (orientation:portrait) and (max-height:700px){
+  .result .panel{gap:7px;padding-block:8px 13px}
+  .result h2{font-size:min(26px,7.4cqi)}.ttl p{font-size:18px}
+  .total b{font-size:40px}.badge{width:46px;height:46px}.badge svg{width:28px;height:28px}
+  #w-stars .st{--w:46px}#w-stars li:nth-child(2) .st{--w:56px}
+  .stats div{padding-block:6px 7px}.result .btn,.result .ico{min-height:48px;height:48px}
+  .achs:has(:nth-child(2)){grid-auto-flow:column;justify-content:center}.achs:has(:nth-child(2)) strong{display:none}
+  .achs:has(:nth-child(2)) .ach{padding:6px 11px 7px 8px;gap:6px;font-size:16px}.ach>svg{width:30px;height:30px}
+  .wish{height:56px;font-size:18px;bottom:calc(100% + 17px)}.wish .ring{zoom:.88}
+}
 [hidden]{display:none!important}
-@media (min-width:1500px) and (min-height:820px){#menu,#tips,#record,#corner,#chip,#hint,#chase,#dist,#bag,#trip,#hpbar,#gauge,#purse .ico,#intro ul,#intro p,.panel,#m-bar,#m-info,.chap{zoom:1.22}}
-@media (min-width:2200px) and (min-height:1200px){#menu,#tips,#record,#corner,#chip,#hint,#chase,#dist,#bag,#trip,#hpbar,#gauge,#purse .ico,#intro ul,#intro p,.panel,#m-bar,#m-info,.chap{zoom:1.55}}
+@media (min-width:1500px) and (min-height:820px){#menu,#tips,#record,#corner,#chip,#hint,#hunt,#chase,#dist,#bag,#trip,#hpbar,#gauge,#purse .ico,#intro ul,#intro p,.panel,#m-bar,#m-info,.chap{zoom:1.22}}
+@media (min-width:2200px) and (min-height:1200px){#menu,#tips,#record,#corner,#chip,#hint,#hunt,#chase,#dist,#bag,#trip,#hpbar,#gauge,#purse .ico,#intro ul,#intro p,.panel,#m-bar,#m-info,.chap{zoom:1.55}}
 @media (max-height:480px){#hint{padding:6px 16px 6px 10px;font-size:17px}#hint .swipe{height:38px}#hint kbd{height:34px;min-width:36px}#chip .art{width:48px;height:48px}}
 @media (max-width:380px){#s-run #chase{width:116px}#chase .wave{transform:translateX(calc(var(--d,0)*66px))}#b-start{padding-inline:12px;gap:10px;font-size:26px}.chap{--nd:48px}.goals li{font-size:21px}}
 @media (max-width:340px){.panel{padding-inline:14px}#score{font-size:28px}#purse{gap:9px;font-size:20px}#gauge{width:120px}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important}#ink span{opacity:.75}}
 </style>
 </head>
 <body>
@@ -715,7 +785,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
     </div>
     <header>
       <h1 aria-label="借殼逃生"><span>借</span><span>殼</span><span>逃</span><span>生</span></h1>
-      <p id="record" hidden><span class="starn"><span class="si"></span><b id="rec-stars">0</b></span></p>
+      <p id="record" hidden><span class="starn"><span class="si"></span><b id="rec-stars">0</b></span><span id="rec-hat" hidden><span class="rail"><i></i></span><i></i></span></p>
     </header>
     <ul id="tips" aria-label="道具"></ul>
     <div id="loading" role="status" aria-label="載入中">
@@ -754,6 +824,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 
   <!-- 遊戲中 -->
   <section id="s-run" class="screen" aria-label="遊戲資訊" data-mode="endless">
+    <div id="ink" aria-hidden="true" hidden></div>
     <div id="flash"></div>
     <div id="stat">
       <b id="score" class="out">0</b><b id="dist" class="out"></b>
@@ -763,6 +834,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
     </div>
     <div id="trip" aria-hidden="true" hidden><div class="rail"><i></i></div></div>
     <div id="hpbar" aria-hidden="true" hidden><div class="cells"></div></div>
+    <div id="hunt" aria-hidden="true" hidden><div class="rail"><i></i></div></div>
     <div id="side">
       <div id="purse"><b class="pearl"><span class="pi"></span><span id="pearls" class="out">0</span></b><button id="b-pause" class="ico" aria-label="暫停"></button></div>
       <div id="gauge" aria-hidden="true"><span class="tank"><i></i></span></div>
@@ -795,6 +867,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
       <div class="total"><b id="w-score">0</b><span id="w-best" class="best"></span><div id="w-badge" class="badge" role="img" aria-label="新紀錄" hidden></div></div>
       <div class="stats" id="w-stats"></div>
       <div class="bonus" id="w-bonus"><div class="chs"></div><ul class="mis"></ul></div>
+      <button id="w-wish" class="wish" hidden></button>
       <div class="row"><button id="b-next" class="btn go"></button><button id="b-again2" class="ico" aria-label="這關再玩一次"></button><button id="b-map2" class="ico" aria-label="關卡地圖"></button></div>
     </div>
   </section>
@@ -807,6 +880,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
       <div class="total"><b id="o-score">0</b><span id="o-best" class="best"></span><div id="badge" class="badge" role="img" aria-label="新紀錄" hidden></div></div>
       <div class="stats" id="o-stats"></div>
       <div class="bonus" id="o-bonus"><div class="chs"></div><ul class="mis"></ul></div>
+      <button id="o-wish" class="wish" hidden></button>
       <div class="row"><button id="b-again" class="btn go" aria-label="再跑一次"></button><button id="b-shop2" class="ico" aria-label="殼鋪"><span class="art" id="sel-art2"></span></button><button id="b-home2" class="ico"></button></div>
     </div>
     <div class="achs" id="o-ach" role="status"></div>
@@ -836,7 +910,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 { // 程式還在下載時先讓進度條動起來；有檔案沒載到就直接說
   const app = document.getElementById('app'); let n = 0;
   if (matchMedia('(pointer:coarse)').matches) app.dataset.input = 'touch';
-  document.addEventListener('load', e => { if (e.target.tagName === 'SCRIPT') app.style.setProperty('--p', .04 + ++n / 20 * .3); }, true);
+  document.addEventListener('load', e => { if (e.target.tagName === 'SCRIPT') app.style.setProperty('--p', .04 + ++n / 21 * .3); }, true);
   document.addEventListener('error', e => { if (e.target && e.target.tagName === 'SCRIPT') { document.getElementById('loading').className = 'bad'; document.getElementById('loadmsg').textContent = '有檔案沒載到，請重新整理頁面。'; } }, true);
 }
 </script>
@@ -852,6 +926,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
 <script src="js/models.js"></script>
 <script src="js/models2.js"></script>
 <script src="js/beach.js"></script>
+<script src="js/models3.js"></script>
 <script src="js/sea.js"></script>
 <script src="js/crab.js"></script>
 <script src="js/fx.js"></script>

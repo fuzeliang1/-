@@ -2,25 +2,20 @@
 /* 幾何工具：把小零件併成模型、沿曲線掃管子、旋轉成形、參數曲面、鰭片 */
 (() => {
   const { T, TAU } = G.paint;
-  const _c = new T.Color(), _v = new T.Vector3(), _n = new T.Vector3(), _m3 = new T.Matrix3(), UP = new T.Vector3(0, 1, 0);
+  const _c = new T.Color(), _v = new T.Vector3(), _n = new T.Vector3(), _m3 = new T.Matrix3(), UP = new T.Vector3(0, 1, 0), _f = new Float32Array(3), _b = new Int32Array(_f.buffer);
 
   class Build {
-    constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.f = []; }
+    constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.f = []; this.i = []; }
 
     /* o.c：顏色字串、[下, 上] 漸層，或 (位置, 法線, uv) => Color；o.face：整片三角形同色，邊界俐落
        o.p／o.r／o.s：位置、旋轉、縮放；o.m：直接給矩陣；o.two：正反兩面都畫
        o.glow／o.gloss／o.sway：發光、光澤、擺動；o.warp：變形函式；o.flat：稜角分明 */
     add(geo, o = {}) {
-      let g = geo.index ? geo.toNonIndexed() : geo;
-      if (o.warp || o.flat) {
-        if (g === geo) g = geo.clone();
-        const a = g.attributes.position;
-        if (o.warp) for (let i = 0; i < a.count; i++) { o.warp(_v.fromBufferAttribute(a, i)); a.setXYZ(i, _v.x, _v.y, _v.z); }
-        g.computeVertexNormals(); if (!o.flat) smooth(g);
-      }
+      const raw = geo.attributes, bent = o.warp || o.flat ? bend(geo, o) : null;
+      const P = bent ? bent.P : raw.position.array, N = bent ? bent.N : raw.normal.array, Q = bent ? bent.Q : raw.uv && raw.uv.array, I = bent ? bent.I : geo.index && geo.index.array;
       const m = o.m || new T.Matrix4().compose(new T.Vector3(...(o.p || [0, 0, 0])), new T.Quaternion().setFromEuler(new T.Euler(...(o.r || [0, 0, 0]))), Array.isArray(o.s) ? new T.Vector3(...o.s) : new T.Vector3().setScalar(o.s ?? 1));
-      const P = g.attributes.position.array, N = g.attributes.normal.array, Q = g.attributes.uv && g.attributes.uv.array;
-      let y0 = 1e9, y1 = -1e9; for (let i = 1; i < P.length; i += 3) { if (P[i] < y0) y0 = P[i]; if (P[i] > y1) y1 = P[i]; }
+      const nv = P.length / 3, nc = I ? I.length : nv;
+      let y0 = 1e9, y1 = -1e9; for (let k = 0; k < nc; k++) { const y = P[(I ? I[k] : k) * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       const grad = Array.isArray(o.c) ? o.c.map(x => new T.Color(x)) : null, one = typeof o.c === 'string' ? new T.Color(o.c) : null;
       const paint = uv => {
         if (one) return one;
@@ -28,22 +23,31 @@
         return o.c ? o.c(_v, _n, uv) : _c.setRGB(1, 1, 1);
       };
       _m3.getNormalMatrix(m);
-      const val = x => typeof x === 'function' ? x(_v) : x || 0, flip = m.determinant() < 0;
+      const val = x => typeof x === 'function' ? x(_v) : x || 0, flip = m.determinant() < 0, { p, n, c, u, f, i: out } = this;
+      /* 同一個頂點只存一次、用索引共用：畫面一模一樣，顯示卡要算的頂點少三、四倍。
+         來源有索引就照它共用；每個三角形各自上色的、沒有索引的，算完再比對有沒有一樣的 */
+      const share = I && !o.face, front = share ? new Int32Array(nv).fill(-1) : null, back = share && o.two ? new Int32Array(nv).fill(-1) : null, table = share ? null : new Int32Array(1 << Math.ceil(Math.log2(nc * (o.two ? 4 : 2) + 2))).fill(-1);
       const put = (i, sg, fc) => {
-        _v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); _n.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
-        const u = Q ? Q[i * 2] : 0, w = Q ? Q[i * 2 + 1] : 0, c = fc || paint([u, w]);
-        this.c.push(c.r, c.g, c.b); this.u.push(u, w); this.f.push(val(o.glow), o.gloss || 0, val(o.sway));
-        _v.applyMatrix4(m); _n.applyMatrix3(_m3).normalize();
-        this.p.push(_v.x, _v.y, _v.z); this.n.push(_n.x * sg, _n.y * sg, _n.z * sg);
+        const memo = sg > 0 ? front : back; if (memo && memo[i] >= 0) { out.push(memo[i]); return; }
+        const k = i * 3; _v.set(P[k], P[k + 1], P[k + 2]); _n.set(N[k], N[k + 1], N[k + 2]);
+        const uu = Q ? Q[i * 2] : 0, w = Q ? Q[i * 2 + 1] : 0, q = fc || paint([uu, w]), r = q.r, g = q.g, b = q.b, glow = val(o.glow), gloss = o.gloss || 0, sway = val(o.sway);
+        _v.applyMatrix4(m); _n.applyMatrix3(_m3).normalize(); const nx = _n.x * sg, ny = _n.y * sg, nz = _n.z * sg, id = p.length / 3;
+        if (table) {
+          _f[0] = _v.x; _f[1] = _v.y; _f[2] = _v.z; const mask = table.length - 1; let h = Math.imul(_b[0], 73856093) ^ Math.imul(_b[1], 19349663) ^ Math.imul(_b[2], 83492791); h = (h ^ h >>> 15) & mask;
+          for (let e; (e = table[h]) >= 0; h = h + 1 & mask) { const j = e * 3; if (p[j] === _v.x && p[j + 1] === _v.y && p[j + 2] === _v.z && n[j] === nx && n[j + 1] === ny && n[j + 2] === nz && c[j] === r && c[j + 1] === g && c[j + 2] === b && f[j] === glow && f[j + 2] === sway && u[e * 2] === uu && u[e * 2 + 1] === w) { out.push(e); return; } }
+          table[h] = id;
+        } else memo[i] = id;
+        p.push(_v.x, _v.y, _v.z); n.push(nx, ny, nz); c.push(r, g, b); u.push(uu, w); f.push(glow, gloss, sway); out.push(id);
       };
-      const e = (i, j, k) => P[(i + j) * 3 + k] - P[i * 3 + k];
-      for (let i = 0; i < P.length / 3; i += 3) {
-        const nx = e(i, 1, 1) * e(i, 2, 2) - e(i, 1, 2) * e(i, 2, 1), ny = e(i, 1, 2) * e(i, 2, 0) - e(i, 1, 0) * e(i, 2, 2), nz = e(i, 1, 0) * e(i, 2, 1) - e(i, 1, 1) * e(i, 2, 0);
+      const e = (i, j, k) => P[j * 3 + k] - P[i * 3 + k];
+      for (let t = 0; t < nc; t += 3) {
+        const i = I ? I[t] : t, j = I ? I[t + 1] : t + 1, k = I ? I[t + 2] : t + 2;
+        const nx = e(i, j, 1) * e(i, k, 2) - e(i, j, 2) * e(i, k, 1), ny = e(i, j, 2) * e(i, k, 0) - e(i, j, 0) * e(i, k, 2), nz = e(i, j, 0) * e(i, k, 1) - e(i, j, 1) * e(i, k, 0);
         if (nx * nx + ny * ny + nz * nz < 1e-14) continue;                     // 縮成一點的三角形不用畫
-        let fc = null; const a = i + (flip ? 2 : 1), b = i + (flip ? 1 : 2);
+        let fc = null; const a = flip ? k : j, b = flip ? j : k;
         if (o.face) {
-          const k = i * 3; for (const [t, s] of [[_v, P], [_n, N]]) t.set((s[k] + s[k + 3] + s[k + 6]) / 3, (s[k + 1] + s[k + 4] + s[k + 7]) / 3, (s[k + 2] + s[k + 5] + s[k + 8]) / 3);
-          fc = paint(Q ? [(Q[i * 2] + Q[i * 2 + 2] + Q[i * 2 + 4]) / 3, (Q[i * 2 + 1] + Q[i * 2 + 3] + Q[i * 2 + 5]) / 3] : [0, 0]).clone();
+          for (const [q, s] of [[_v, P], [_n, N]]) q.set((s[i * 3] + s[j * 3] + s[k * 3]) / 3, (s[i * 3 + 1] + s[j * 3 + 1] + s[k * 3 + 1]) / 3, (s[i * 3 + 2] + s[j * 3 + 2] + s[k * 3 + 2]) / 3);
+          fc = paint(Q ? [(Q[i * 2] + Q[j * 2] + Q[k * 2]) / 3, (Q[i * 2 + 1] + Q[j * 2 + 1] + Q[k * 2 + 1]) / 3] : [0, 0]).clone();
         }
         put(i, 1, fc); put(a, 1, fc); put(b, 1, fc);
         if (o.two) { put(i, -1, fc); put(b, -1, fc); put(a, -1, fc); }
@@ -54,6 +58,7 @@
     done() {
       const g = new T.BufferGeometry();
       for (const [k, a, n] of [['position', this.p, 3], ['normal', this.n, 3], ['color', this.c, 3], ['uv', this.u, 2], ['fx', this.f, 3]]) g.setAttribute(k, new T.Float32BufferAttribute(a, n));
+      g.setIndex(this.i);
       g.computeBoundingSphere(); g.computeBoundingBox();
       return g;
     }
@@ -68,6 +73,31 @@
       ids[i] = id; for (let j = 0; j < 3; j++) sum[id * 3 + j] += N[i * 3 + j];
     }
     for (let i = 0; i < n; i++) { const k = ids[i] * 3, l = Math.hypot(sum[k], sum[k + 1], sum[k + 2]) || 1; for (let j = 0; j < 3; j++) N[i * 3 + j] = sum[k + j] / l; }
+  }
+
+  // 有索引的版本：先算每個面的法線，再把同位置的加起來平均。結果跟展開後再 smooth 一樣，但只處理一次頂點
+  function soften(P, I) {
+    const nv = P.length / 3, ids = new Int32Array(nv), map = new Map(), sum = [], N = new Float32Array(P.length), c = new Float32Array(3);
+    for (let i = 0; i < nv; i++) {
+      const k = ((Math.round(P[i * 3] * 400) + 65536) * 131072 + Math.round(P[i * 3 + 1] * 400) + 65536) * 131072 + Math.round(P[i * 3 + 2] * 400) + 65536;
+      let id = map.get(k); if (id === undefined) { map.set(k, id = sum.length); sum.push(0, 0, 0); } ids[i] = id;
+    }
+    for (let t = 0; t < I.length; t += 3) { face(P, I[t] * 3, I[t + 1] * 3, I[t + 2] * 3, c); for (let q = 0; q < 3; q++) { const k = ids[I[t + q]]; sum[k] += c[0]; sum[k + 1] += c[1]; sum[k + 2] += c[2]; } }
+    for (let i = 0; i < nv; i++) { const k = ids[i], l = Math.hypot(sum[k], sum[k + 1], sum[k + 2]) || 1; for (let j = 0; j < 3; j++) N[i * 3 + j] = sum[k + j] / l; }
+    return N;
+  }
+  function face(P, a, b, d, c) {
+    const x = P[d] - P[b], y = P[d + 1] - P[b + 1], z = P[d + 2] - P[b + 2], u = P[a] - P[b], v = P[a + 1] - P[b + 1], w = P[a + 2] - P[b + 2];
+    c[0] = y * w - z * v; c[1] = z * u - x * w; c[2] = x * v - y * u; const l = 1 / (Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) || 1); c[0] *= l; c[1] *= l; c[2] *= l;
+  }
+  // 變形後重算法線；稜角分明的要把三角形拆開，其他的照舊共用頂點
+  function bend(geo, o) {
+    let P = geo.attributes.position.array.slice(), Q = geo.attributes.uv && geo.attributes.uv.array, I = geo.index && geo.index.array;
+    if (o.warp) for (let i = 0; i < P.length; i += 3) { o.warp(_v.set(P[i], P[i + 1], P[i + 2])); P[i] = _v.x; P[i + 1] = _v.y; P[i + 2] = _v.z; }
+    if (!o.flat) { I = I || Uint32Array.from({ length: P.length / 3 }, (_, i) => i); return { P, Q, I: geo.index ? I : null, N: soften(P, I) }; }
+    if (I) { const n = I.length, p = new Float32Array(n * 3), q = Q && new Float32Array(n * 2); for (let t = 0; t < n; t++) { const k = I[t]; p[t * 3] = P[k * 3]; p[t * 3 + 1] = P[k * 3 + 1]; p[t * 3 + 2] = P[k * 3 + 2]; if (q) { q[t * 2] = Q[k * 2]; q[t * 2 + 1] = Q[k * 2 + 1]; } } P = p; Q = q; }
+    const N = new Float32Array(P.length), c = new Float32Array(3); for (let i = 0; i < P.length; i += 9) { face(P, i, i + 3, i + 6, c); N.set(c, i); N.set(c, i + 3); N.set(c, i + 6); }
+    return { P, N, Q, I: null };
   }
 
   /* 沿曲線掃出一條粗細會變的管子。cap：true 兩端平蓋、'end' 尾端圓頭、'tip' 尾端收尖、false 不封 */
@@ -100,8 +130,8 @@
     const q = (i, k) => pos[idx[i] * 3 + k] - m[k] / (w * (nv + 1)); let vol = 0;
     for (let i = 0; i < idx.length; i += 3) for (let k = 0; k < 3; k++) { const a = (k + 1) % 3, b = (k + 2) % 3; vol += q(i, k) * (q(i + 1, a) * q(i + 2, b) - q(i + 1, b) * q(i + 2, a)); }
     if (vol < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
-    let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    g = g.toNonIndexed(); g.computeVertexNormals(); smooth(g); return g;
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.setAttribute('normal', new T.Float32BufferAttribute(soften(g.attributes.position.array, idx), 3)); return g;
   }
   /* 放樣：把一圈圈截面接起來。每圈 { p 中心, u 橫向半徑, v 上半徑, w 下半徑 } 都是向量 */
   const loft = (rings, m = 12) => skin((u, v) => {

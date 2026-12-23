@@ -5,7 +5,7 @@
 (() => {
   const TAU = Math.PI * 2, SR = 32000, VOL = .9;
   const { sin, exp, min, max, abs, random } = Math;
-  const PITCH = { C: 0, 'C#': 1, D: 2, E: 4, F: 5, G: 7, A: 9, Bb: 10 };
+  const PITCH = { C: 0, 'C#': 1, D: 2, E: 4, F: 5, G: 7, 'G#': 8, A: 9, Bb: 10, B: 11 };
   const midi = n => PITCH[n.slice(0, -1)] + (+n.slice(-1) + 1) * 12;
   const hz = m => 440 * 2 ** ((m - 69) / 12);
 
@@ -152,13 +152,13 @@
     #mode = 'title';
     constructor() {
       this.bpm = 104; this.zone = 0; this.danger = 0; this.muted = false; this.paused = false; this.hidden = false;
-      this.step = 0; this.next = 0; this.key = 0; this.combo = 0; this.last = {}; this.stale = true;
+      this.step = 0; this.next = 0; this.key = 0; this.combo = this.run = this.hops = 0; this.ran = -9; this.last = {}; this.stale = true; this.rope = null;
       this.fever = this.boss = this.hot = this.foe = false; this.area = 0; this.pulse = 0; this.party = 0; this.grid = []; this.crowd = {}; this.ends = [];
     }
 
     get mode() { return this.#mode; }
     set mode(m) {
-      if (m === this.#mode && !this.anew) return; this.#mode = m; this.anew = false; this.stale = true; this.step = this.party = 0; if (m !== 'win') this.key = 0; if (!this.ctx) return;       // 過關曲留在原調，才接得上號角
+      if (m === this.#mode && !this.anew) return; this.#mode = m; this.anew = this.grind = false; this.stale = true; this.step = this.party = 0; if (m !== 'win') this.key = 0; if (!this.ctx) return;       // 過關曲留在原調，才接得上號角
       this.next = this.ctx.currentTime + (m === 'run' ? .08 : .4); if (m === 'over') this.cut(2600, .8); if (m === 'win') this.cut(15000, .1);     // 結算時，配樂從水底慢慢浮上來
     }
 
@@ -228,6 +228,16 @@
       const t = this.ctx.currentTime; this.seaG.gain.setTargetAtTime(.05 + level * .5, t, .25); this.seaF.frequency.setTargetAtTime(230 + level * 560, t, .25);
     }
     cut(f, k) { if (this.ctx) for (const { lp } of this.paths) lp.setTargetAtTime(f, this.ctx.currentTime, k); }
+    /* 在滑軌上的摩擦聲：沙沙的繩子，加上一股一股刷過去的節奏，滑越久越亮一點。每格畫面都會設，有變才動；
+       用完就整組丟掉，不在軌道上時不花運算。靜音時不做，打開聲音後的下一格自己接上 */
+    get grind() { return !!this.rope; }
+    set grind(on) {
+      on = !!on && !!this.ctx && !this.muted; if (on === !!this.rope) return; const c = this.ctx, t = c.currentTime;
+      if (!on) { const { g, src } = this.rope; this.rope = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .05); for (const s of src) s.stop(t + .4); src[0].onended = () => g.disconnect(); return; }
+      const g = this.gain(0, this.sfx), comb = this.gain(.6, g), s = c.createBufferSource(), lfo = c.createOscillator(); s.buffer = BEAT.white; s.loop = true;
+      for (const [f, to, q, v] of [[950, 1300, 1.4, .5], [2900, 4100, 3, .42]]) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.setTargetAtTime(to, t, 1.2); s.connect(b).connect(this.gain(v, comb)); }
+      lfo.type = 'triangle'; lfo.frequency.setValueAtTime(13, t); lfo.frequency.setTargetAtTime(18, t, 1.2); lfo.connect(this.gain(.4, comb.gain)); g.gain.setTargetAtTime(GRIND, t, .06); s.start(t, random() * 2); lfo.start(t); this.rope = { g, src: [s, lfo] };
+    }
     muffle(on) { this.cut(on ? 380 : 15000, on ? .08 : .25); }
     // 重要音效出來時，配樂先讓一下
     duck(to, back = .5, hold = .12) { const t = this.ctx.currentTime; for (const { duck: g } of this.paths) { g.cancelScheduledValues(t); g.setTargetAtTime(to, t, .015); g.setTargetAtTime(1, t + hold, back / 3); } }
@@ -350,9 +360,9 @@
       this.knock('tom', t, vol, 1.1); this.knock('tom', t + gap, vol, 1.25); this.knock('kick', t + gap * 2, vol * 1.6, 1); this.knock('crash', t + gap * 2, vol * .9, 1);
     }
 
-    /* 播音效。arg 是選配：combo 的倍率、letter 和 star 的第幾個、chestopen 開到什麼、count 的進度 0～1。不認得的名稱就安靜略過 */
+    /* 播音效。arg 是選配：combo 的倍率、letter 和 star 的第幾個、chestopen 開到什麼、count 的進度 0～1、trick 第幾圈、railend 有沒有滑到底。不認得的名稱就安靜略過 */
     fx(name, arg) {
-      const f = FX[name]; if (name === 'go') { this.anew = true; this.fever = false; this.party = 0; } if (!f || this.muted || !this.awake) return;      // 新的一局：曲子從頭開始
+      const f = FX[name]; if (name === 'go') { this.anew = true; this.fever = false; this.party = 0; } if (name === 'die' || name === 'win' || name === 'bossdown') this.grind = false; if (!f || this.muted || !this.awake) return;      // 新的一局：曲子從頭開始
       const c = this.ctx, t = c.currentTime + .004, gap = t - (this.last[name] ?? -9), [vol, make, every = .035, room = 99] = f;
       if (gap < every) return;                                                                      // 同一瞬間重複的合成一個
       // 狂潮時一秒會撞碎十幾個東西：全部收小一點點，越密的再越小聲；同時在響的太多，就先省掉可以重複的那幾種
@@ -365,7 +375,7 @@
   /* ───────── 音效 ───────── */
   // 連續撿珍珠沿著這個音階往上爬
   const SCALE = ['D5', 'F5', 'G5', 'A5', 'C6', 'D6', 'F6', 'G6'].map(midi), CLIMB = [...SCALE, ...['A6', 'C7', 'D7'].map(midi)];
-  const upto = (n, v = 0) => min(n, max(0, v | 0));
+  const upto = (n, v) => min(n, max(0, Math.trunc(v) || 0)), GRIND = .25;      // 缺省、NaN 都當 0，再大也停在 n
   // 名稱: [音量, 做法, 最短間隔, 密到多少開始變小聲]。音量是量過響度之後校準的
   const FX = {
     pearl: [0.54, (a, t, gap) => {
@@ -393,7 +403,7 @@
     }],
     smash: [1.47, (a, t) => {
       // 狂潮中一路撞碎：聲音短一點、不搶配樂，每一下多一個往上爬的木琴音
-      if (a.hot || a.crowd.smash > 2.2) { a.duck(.8, .3); a.tone(t, 150, { to: 52, dur: .17, vol: .3 }); a.hiss(t, { f: 1300, to: 420, q: .5, dur: .17, vol: .36 }); a.hiss(t + .05, { f: 2400 + random() * 1200, q: 3, dur: .05, vol: .3 }); a.run = t - (a.ran || 0) < .8 ? a.run + 1 : 0; a.ran = t; a.note('mar', CLIMB[a.run < 9 ? a.run : 5 + a.run % 4], t, .14, a.o, .2); return; }
+      if (a.hot || a.crowd.smash > 2.2) { a.duck(.8, .3); a.tone(t, 150, { to: 52, dur: .17, vol: .3 }); a.hiss(t, { f: 1300, to: 420, q: .5, dur: .17, vol: .36 }); a.hiss(t + .05, { f: 2400 + random() * 1200, q: 3, dur: .05, vol: .3 }); a.run = t - a.ran < .8 ? a.run + 1 : 0; a.ran = t; a.note('mar', CLIMB[a.run < 9 ? a.run : 5 + a.run % 4], t, .14, a.o, .2); return; }
       a.duck(.45, .5); a.tone(t, 145, { to: 46, dur: .26, vol: .6 }); a.hiss(t, { f: 1000, to: 260, q: .5, dur: .32, vol: .9 }); for (let i = 0; i < 4; i++) a.hiss(t + .04 + random() * .16, { f: 1200 + random() * 1800, q: 3, dur: .055, vol: .5 });
     }, .05, 2],
     // 銅鈴：泛音照真的鐘排，剛好是 D、F、A
@@ -478,6 +488,53 @@
     }],
     // 跳下來：咻地往下滑，著地的那一聲交給震波
     rideend: [0.72, (a, t) => { a.riff('syn', 'D6 A5 F5 D5 A4', t, .07, .24, .2); a.tone(t, 587.3 * a.tune, { to: 146.8 * a.tune, bend: .5, dur: .55, vol: .22, type: 'triangle', at: .02 }); a.hiss(t, { f: 3600, to: 600, q: .6, dur: .55, vol: .38, at: .08 }); }],
+    // 上軌：金屬環扣上繩子「鏘」，跟著一路往上刷
+    rail: [0.78, (a, t) => {
+      a.hops = 0; a.duck(.6, .6); for (const [r, v, d] of [[1, .2, .5], [2.76, .12, .3], [5.4, .06, .16]]) a.tone(t, 587.3 * a.tune * r, { dur: d, vol: v, rev: .2 }); a.knock('tek', t, .5, .85); a.knock('wood', t, .4, .7);
+      a.hiss(t + .02, { f: 700, to: 4600, q: 1.6, dur: .42, vol: .6, at: .16 }); a.tone(t + .02, 146.8 * a.tune, { to: 587.3 * a.tune, bend: .3, dur: .4, vol: .22, type: 'triangle', at: .03 }); a.riff('syn', 'D5 A5 D6', t + .1, .07, .2, .3); a.ring('ice', 'A6', t + .3, .12, .4);
+    }],
+    // 換軌：清脆一下，同一條軌道上每換一次就高一階
+    railhop: [0.62, (a, t) => { const i = min(6, a.hops++), n = CLIMB[2 + i]; a.ends.push(t + .5); a.knock('tek', t, .5, 1.25); a.knock('wood', t + .05, .3, 1.3); a.note('mar', n, t + .01, .3, a.o, .25); a.note('ice', CLIMB[4 + i], t + .06, .24, a.o, .35); a.hiss(t, { f: 1800, to: 4400, q: 1.5, dur: .12, vol: .3, at: .03 }); }],
+    // 花招：咻地轉一圈，音也繞一圈再甩上去。同一條軌道上轉越多圈越高、越亮
+    trick: [0.62, (a, t, gap, n) => {
+      const i = upto(6, n - 1), v = .24 + .012 * i; a.ends.push(t + .6); a.hiss(t, { f: 700, to: 3800, q: 1.3, dur: .3, vol: .42, at: .13 }); [1, 2, 1, 0, 2, 4].forEach((k, q) => { const m = CLIMB[i + k], d = t + q * .055; a.note('lute', m, d, v * (q > 4 ? 1.2 : .75), a.o, q > 4 ? .4 : .1); if (q > 3) a.note('ice', m, d, v * .6, a.o, .4); });
+      if (i > 1) a.note('bell', CLIMB[i + 2], t + .275, .1 + i * .012, a.o, .5); if (i > 3) { a.wet(.15); a.glitter(t + .32, 5, .045, .1); }
+    }],
+    // 滑到底：一口氣刷上去，跳出來停在大和弦。中途掉下來就只有短短一聲往下滑
+    railend: [0.6, (a, t, gap, full) => {
+      if (!full) { a.tone(t, 587.3 * a.tune, { to: 220 * a.tune, bend: .22, dur: .26, vol: .22, type: 'triangle', at: .02 }); a.hiss(t, { f: 3000, to: 700, q: .8, dur: .26, vol: .32, at: .03 }); a.riff('syn', 'A5 D5', t, .09, .2, .16); return; }
+      const T = t + .22; a.duck(.45, .8, .35); a.wet(.16); a.hiss(t, { f: 900, to: 6200, q: .7, dur: .3, vol: .42, at: .2 }); a.riff('mar', 'F5 A5 C6', t, .07, .3, .2);
+      a.tone(T, 140, { to: 48, dur: .3, vol: .5 }); a.knock('crash', T, .26, 1.15); a.riff('mar', 'F4 C5 F5 A5', T, 0, .22); a.riff('bell', 'A5 C6 F6', T, .025, .22); a.ring('ice', 'A6', T + .08, .16, .6); a.glitter(T + .14, 9, .055, .14);
+    }],
+    // 小偷登場：踮著腳尖走的低音撥弦，停在最不安分的那個音上，再「嘿」地一溜煙
+    thief: [0.6, (a, t) => {
+      a.duck(.45, .7, .75); [['D4', 0], ['F4', .13], ['G#4', .26], ['A4', .39], ['G#4', .6]].forEach(([n, d], i) => { a.ring('lute', n, t + d, .42, .09); a.ring('reed', n, t + d, .13, .08); a.knock('tek', t + d, .14 + i * .02, .8); });
+      a.tone(t + .72, 415.3 * a.tune, { to: 1174.7 * a.tune, bend: .16, dur: .2, vol: .2, type: 'triangle', at: .02 }); a.hiss(t + .72, { f: 900, to: 3600, q: 1, dur: .2, vol: .24, at: .06 });
+    }],
+    // 牠換車道：腳尖點一下就好
+    thiefhop: [0.85, (a, t) => { a.tone(t, 520, { to: 880, bend: .05, dur: .07, vol: .22 }); a.knock('tek', t, .22, 1.3); }, .08, 3],
+    // 抓到了：一把揪住，袋子裡的東西全灑出來
+    caught: [0.56, (a, t) => {
+      const T = t + .3; a.duck(.3, 1, .7); a.wet(.16); a.tone(t, 240, { to: 58, dur: .22, vol: .75 }); a.hiss(t, { f: 1500, to: 400, q: .5, dur: .16, vol: .6 }); a.knock('tek', t, .5, .8); a.knock('jing', t + .05, .3, .9); a.knock('jing', t + .14, .26, 1.1); a.riff('mar', 'C5 F5 A5 C6', t + .04, .065, .34, .2);
+      a.knock('kick', T, .45, 1); a.knock('crash', T, .34, 1.05); a.riff('mar', 'F4 A4 C5 F5', T, 0, .24); a.riff('syn', 'F4 C5 F5 A5', T, 0, .12); a.riff('bell', 'A5 C6 F6', T, .025, .24); a.glitter(T + .12, 14, .055, .17); for (let i = 0; i < 4; i++) a.knock('jing', T + .1 + i * .11, .2 - i * .035, 1 + random() * .3);
+    }],
+    // 溜走了：嘟、嘟、嘟一聲比一聲洩氣，咻地滑下去，「噗通」
+    thiefgone: [0.6, (a, t) => {
+      a.riff('reed', 'C5 B4 Bb4', t, .12, .3, .08); for (const [r, v] of [[1, .24], [1.012, .14]]) a.tone(t + .36, 880 * a.tune * r, { to: 196 * a.tune * r, bend: .4, dur: .44, vol: v, type: 'triangle', at: .02 });
+      a.tone(t + .8, 210, { to: 640, bend: .07, dur: .1, vol: .42 }); a.hiss(t + .8, { type: 'lowpass', f: 2000, to: 500, dur: .32, vol: .3, at: .02 }); a.tone(t + .93, 520, { to: 900, dur: .06, vol: .12 });
+    }],
+    // 把炸彈踩回去：比踩扁重一倍的一腳，「鏘」地彈開，一路呼嘯到牠臉上
+    parry: [0.7, (a, t) => {
+      a.duck(.35, .6, .2); a.tone(t, 300, { to: 44, dur: .32, vol: .85 }); a.hiss(t, { f: 1500, to: 380, q: .5, dur: .16, vol: .7 }); a.knock('tom', t, .5, .9); a.knock('wood', t, .5, 1.1); for (const [r, v, d] of [[1, .22, .6], [1.498, .14, .45], [2.67, .09, .3]]) a.tone(t + .01, 880 * a.tune * r, { dur: d, vol: v, rev: .25 });
+      a.riff('bell', 'A5 D6 A6', t + .03, .045, .26, .4); a.riff('mar', 'D5 A5', t + .03, .045, .3, .2); a.hiss(t + .06, { f: 600, to: 5200, q: .9, dur: .4, vol: .5, at: .16 }); a.tone(t + .06, 293.7 * a.tune, { to: 1174.7 * a.tune, bend: .34, dur: .4, vol: .16, type: 'triangle', at: .05 });
+    }],
+    // 噴墨：鼓起來「噗」，再咕嚕咕嚕冒泡
+    ink: [0.8, (a, t) => {
+      a.duck(.6, .5); a.tone(t, 120, { to: 330, bend: .07, dur: .13, vol: .6, at: .015 }); a.hiss(t + .05, { type: 'lowpass', f: 1500, to: 240, dur: .5, vol: .75, at: .03 }); a.tone(t + .07, 190, { to: 62, dur: .34, vol: .5, type: 'triangle' });
+      for (let i = 0; i < 6; i++) { const f = 420 - i * 42 + random() * 70; a.tone(t + .15 + i * .075 + random() * .02, f, { to: f * 1.9, dur: .07, vol: .3 - i * .035 }); }
+    }],
+    // 炸彈落地：「嗒」一聲站穩，引信嘶嘶地點著了
+    fuse: [0.8, (a, t) => { a.knock('wood', t, .6, .72); a.knock('tek', t, .45, .7); a.tone(t, 210, { to: 92, dur: .1, vol: .45 }); a.tone(t, 1760, { dur: .09, vol: .07 }); a.hiss(t + .05, { type: 'highpass', f: 4200, dur: .4, vol: .07, at: .04 }); }, .06, 3],
     // 小河豚幫忙：小小一聲「啵」
     petpop: [0.85, (a, t) => { a.tone(t, 330, { to: 1050, bend: .05, dur: .085, vol: .42 }); a.hiss(t + .03, { f: 2600, q: 1.2, dur: .045, vol: .35 }); a.ring('mar', 'D6', t + .045, .22, .15); }],
     // 結算數字在跳：很輕的一下，數字越接近終點音越高

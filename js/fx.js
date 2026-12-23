@@ -225,7 +225,7 @@
       uniform vec3 uC; uniform float uAim; varying vec2 vU; varying float vK, vD;
       void main(){ vec3 c; float a, t=uTime;
         if(vK<.5){ float x=(vU.x-.5)*2., n=texture2D(uNoise, vec2(vU.x*.9, vU.y*.35-t*.22)).r;
-          a=(exp(-x*x*5.)*.62+exp(-x*x*60.)*.35)*pow(1.-vU.y,1.5)*smoothstep(0.,.06,vU.y)*(.62+.75*n); a*=1.-x*x; c=mix(uC,vec3(1.),.04+.38*exp(-x*x*50.))*${low ? '1.' : '1.2'}; a=min(a*1.15,.85); }
+          a=(exp(-x*x*5.)*.62+exp(-x*x*60.)*.35)*pow(max(0.,1.-vU.y),1.5)*smoothstep(0.,.06,vU.y)*(.62+.75*n); a*=1.-x*x; c=mix(uC,vec3(1.),.04+.38*exp(-x*x*50.))*${low ? '1.' : '1.2'}; a=min(a*1.15,.85); }
         else if(vK<1.5){ vec2 q=vU*2.-1.; float r=length(q), an=atan(q.y,q.x), w=fract(t*.8), dash=smoothstep(.12,.2,abs(fract(an*${per(8)}+t*.35)-.5));
           float aim=smoothstep(.05,.03,min(abs(q.x),abs(q.y)))*smoothstep(.42,.46,r)*smoothstep(1.,.97,r)*uAim;
           float ln=smoothstep(.115,.085,abs(r-.80))*max(dash,uAim), core=smoothstep(.05,.02,abs(r-.80))*max(dash,uAim), rip=smoothstep(.09,.0,abs(r-.80*w))*(1.-w);
@@ -234,7 +234,22 @@
         a*=1.-fogK(vD)*.55; gl_FragColor=vec4(c*a, a*(vK<.5?.62:.95));
         ${OUT}
       }`, { uniforms: { uC: { value: C(c) }, uAim: { value: aim } }, ...deck(2) });
-    m.beam = { ...Object.fromEntries(Object.entries(G.POWERS).map(([k, p]) => [k, beam(p.color)])), letter: beam('#ff8a1c'), chest: beam('#ffb000'), ammo: beam('#ff3a10', 1), spring: beam('#ff4f9e'), goal: beam('#ffd23a'), whale: beam('#12a8ff') };
+    m.beam = { ...Object.fromEntries(Object.entries(G.POWERS).map(([k, p]) => [k, beam(p.color)])), letter: beam('#ff8a1c'), chest: beam('#ffb000'), ammo: beam('#ff3a10', 1), spring: beam('#ff4f9e'), goal: beam('#ffd23a'), whale: beam('#12a8ff'), rail: beam('#22a80a'), thief: beam('#ffc21a', 1), bomb: beam('#ff2a1c', 1), stomp: beam('#ffc21a') };
+
+    /* 滑軌的光。aR＝(種類, 離這截盡頭幾公尺, 沿路第幾公尺)。種類 0 竹子兩側往前跑的箭羽、2 同上但是最後一截、1 換軌的大箭頭；0 和 2 的小數是引道，越前面越淡 */
+    m.rail = glow(/* glsl */`
+      attribute vec3 aR; varying vec2 vU; varying vec3 vR; varying float vD; void main(){ vU=uv; vR=aR; vec4 mv=modelViewMatrix*vec4(position,1.); vD=-mv.z; gl_Position=projectionMatrix*mv; }`, /* glsl */`
+      uniform float uK,uS; varying vec2 vU; varying vec3 vR; varying float vD;
+      void main(){ float t=uTime, a, cov; vec3 c;
+        if(vR.x>.95&&vR.x<1.05){ // 三個箭頭輪流亮，往隔壁車道跑
+          float u=vU.x*3., f=fract(u)-.5, v=abs(vU.y-.5)*2., d=f+v*.42-.14, body=smoothstep(.27,.21,abs(d))*smoothstep(1.,.92,v), core=smoothstep(.17,.11,abs(d))*smoothstep(.90,.82,v), run=fract(floor(u)/3.-t*1.9), hot=smoothstep(.55,1.,run);
+          float see=smoothstep(.2,2.4,vR.z-uS)*smoothstep(36.,24.,vR.z-uS); c=mix(vec3(.0,.10,.04), mix(vec3(.20,.72,.02), vec3(1.25,1.65,.25), hot), core); a=body*see*(.62+.38*hot); cov=.95; }
+        else { float last=step(1.95,vR.x), lead=vR.x-last*2., x=abs(vU.x-.5)*2., f=fract(vR.z*.36-t*2.1+x*.62), wing=smoothstep(.0,.08,f)*smoothstep(.52,.40,f)*smoothstep(.98,.86,x), soft=exp(-x*x*3.2)*smoothstep(1.,.7,x);
+          float e=smoothstep(11.,3.,vR.y), bl=.55+.45*step(.5,fract(t*4.5)); vec3 g=vec3(.12,.78,.04), w=mix(vec3(1.35,.20,.05)*bl, vec3(1.5,.95,.12), last); c=mix(g,w,e); c=mix(c*.75, c*1.25+.10, wing);
+          a=clamp(soft*.42+wing*.60,0.,1.)*(1.-lead)*smoothstep(0.,.5,vR.y); cov=.72; }
+        a*=uK*(1.-fogK(vD)*.5)*smoothstep(1.2,3.2,vD); gl_FragColor=vec4(c*a, a*cov);
+        ${OUT}
+      }`, { uniforms: { uK: { value: 1 }, uS: { value: -99 } } });
 
     /* 加速水流：往前（uv.y 變大的方向）跑的箭頭。aK 1 是兩側立起來的水簾 */
     m.surge = glow(/* glsl */`
@@ -275,7 +290,8 @@
         vec3 p=vec3(cos(a)*r, .86+sin(a)*r*.88+v*v*(.55+n*.8), -1.12+v*(3.3+uLayer*.6)); p.y=max(p.y,.04);
         vU=uv; vN=normalMatrix*vec3(cos(a),sin(a),.25); vec4 mv=modelViewMatrix*vec4(p,1.), o=modelViewMatrix*vec4(0.,.95,0.,1.); vV=-mv.xyz; vH=length(mv.xy*o.z/min(mv.z,-.5)-o.xy)/length(modelViewMatrix[0].xyz); gl_Position=projectionMatrix*mv; }`, /* glsl */`
       ${DECL} uniform float uLayer; varying vec2 vU; varying vec3 vN, vV; varying float vH;       // vH：畫面上離螃蟹中心多遠，中間挖空才看得到螃蟹
-      void main(){ float v=vU.y, t=uTime, fr=1.-abs(dot(normalize(vN),normalize(vV)));
+      void main(){ float v=vU.y, t=uTime, fr=max(0.,1.-abs(dot(normalize(vN),normalize(vV))));       // 底數小於 0 會算出壞點，泛光再把它擴成黑塊
+
         float n=texture2D(uNoise, vec2(vU.x*3., v*.60-t*1.5+uLayer*.3)).r, n2=texture2D(uNoise, vec2(vU.x*7., v*1.0-t*2.3)).b;
         float f=smoothstep(v*.62+.10, v*.62+.42, n*.72+n2*.28+.16*(1.-v)), a=f*(.10+.90*pow(fr,1.3))*smoothstep(1.,.72,v)*smoothstep(0.,.07,v)*smoothstep(.95,1.55,vH);
         vec3 c=mix(vec3(1.9,1.35,.38), vec3(1.55,.62,.05), smoothstep(.10,.50,v+(1.-f)*.3)); c=mix(c, vec3(1.15,.17,.02), smoothstep(.45,.90,v+(.5-n)*.4));
@@ -289,7 +305,7 @@
       attribute vec3 aR; varying vec3 vR; varying float vD; void main(){ vR=aR; vec4 mv=viewMatrix*vec4(position,1.); vD=-mv.z; gl_Position=projectionMatrix*mv; }`, /* glsl */`
       ${DECL} varying vec3 vR; varying float vD;
       void main(){ float x=abs(vR.x-.5)*2., v=vR.y, t=uTime, n=texture2D(uNoise, vec2(vR.x*.5+vR.z*.37, v*.9-t*1.6)).r;
-        float a=smoothstep(1.,.2,x)*pow(1.-v,1.3)*smoothstep(.0,.05,v)*(.45+.9*smoothstep(.35,.65,n)), core=smoothstep(.45,.0,x);
+        float a=smoothstep(1.,.2,x)*pow(max(0.,1.-v),1.3)*smoothstep(.0,.05,v)*(.45+.9*smoothstep(.35,.65,n)), core=smoothstep(.45,.0,x);
         vec3 c=mix(vec3(.20,.95,1.1), vec3(1.5,.30,.75), smoothstep(.25,.75,uMul)); float k=uMul*.55;                     // 倍率越高，拖尾越亮越粉
         c=mix(c, vec3(.30,1.15,1.45), uSur); k=max(k,uSur*.95); c=mix(c, mix(vec3(1.35,.32,.03),vec3(1.7,1.0,.22),core), uFev); k=max(k,uFev);
         a*=k*smoothstep(1.6,4.4,vD); gl_FragColor=vec4(c*a, a*mix(.45,.80,uFev));
@@ -312,7 +328,7 @@
       varying vec3 vN, vV, vP; void main(){ vec3 p=position*(1.+.03*sin(uTime*3.+position.y*4.)+.025*sin(uTime*2.3+position.x*5.)); vP=position; vN=normalMatrix*normal; vec4 mv=modelViewMatrix*vec4(p,1.); vV=-mv.xyz; gl_Position=projectionMatrix*mv; }`, /* glsl */`
       ${DECL} varying vec3 vN, vV, vP;
       float hex(vec2 p){ p=abs(p); return max(dot(p,vec2(.5,.8660)),p.x); }
-      void main(){ vec3 N=normalize(vN), V=normalize(vV); float f=pow(1.-abs(dot(N,V)),2.), t=uTime;
+      void main(){ vec3 N=normalize(vN), V=normalize(vV); float f=pow(max(0.,1.-abs(dot(N,V))),2.), t=uTime;
         vec2 u=vec2(atan(vP.x,vP.z)*1.9, vP.y*2.1)*1.7, r=vec2(1.,1.7320), h=r*.5, ga=mod(u,r)-h, gb=mod(u-h,r)-h, g=dot(ga,ga)<dot(gb,gb)?ga:gb;
         float e=smoothstep(.42,.49,hex(g)), sw=smoothstep(.35,.0,abs(fract(vP.y*.32-t*.45)-.5)), hl=smoothstep(.93,.98,dot(N,normalize(vec3(-.45,.62,.64))));
         float a=clamp(.06+.9*f+e*(.10+.5*sw)*(.35+f)+hl*.9,0.,1.)*uBub; vec3 c=mix(vec3(.10,.72,1.15), vec3(1.2,1.7,1.8), clamp(f*.7+e*sw*.7+hl,0.,1.)); gl_FragColor=vec4(c*a, a*.45);
@@ -360,7 +376,7 @@
   };
   const bill = (w, y0, y1, k) => [[[-w, y0, 0], [w, y0, 0], [-w, y1, 0], [w, y1, 0]], k], disk = (r, y) => [[[-r, y, r], [r, y, r], [-r, y, -r], [r, y, -r]], 1];
   FX.geo = () => {
-    const g = { beam: quads([bill(1.0, .02, 5.4, 0), disk(1.28, .04)]), whaleBeam: quads([disk(1.75, .03), bill(1.25, .02, 9, 0), bill(.72, 2.2, 6.4, 2)]), springBeam: quads([disk(1.62, .03), bill(.62, .5, 3.6, 2)]), goalBeam: quads([bill(1.5, 0, 15, 0)]), halo: new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), shield: new T.SphereGeometry(1.34, 32, 22) };
+    const g = { beam: quads([bill(1.0, .02, 5.4, 0), disk(1.28, .04)]), whaleBeam: quads([disk(1.75, .03), bill(1.25, .02, 9, 0), bill(.72, 2.2, 6.4, 2)]), springBeam: quads([disk(1.62, .03), bill(.62, .5, 3.6, 2)]), goalBeam: quads([bill(1.5, 0, 15, 0)]), railBeam: quads([disk(1.7, .03), bill(.80, .5, 4.6, 2)]), disk: quads([disk(1.18, .04)]), down: quads([bill(.42, 1.45, 0, 2)]), halo: new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), shield: new T.SphereGeometry(1.34, 32, 22) };
     // 加速水流：貼地一塊，加上兩側矮矮的水簾
     const z0 = 1.9, z1 = -2.5, x = 1.1; g.surge = quads([[[[-x, .035, z0], [x, .035, z0], [-x, .035, z1], [x, .035, z1]], 0], ...[-1, 1].map(s => [[[s * x, .03, z0], [s * (x + .16), .42, z0], [s * x, .03, z1], [s * (x + .16), .42, z1]], 1])]);
     const nu = 28, nv = 18, u = [], idx = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { u.push(i / nu, j / nv); if (i < nu && j < nv) { const a = j * (nu + 1) + i, b = a + nu + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); } }
@@ -398,10 +414,10 @@
         const v = o[n] || 0, on = v <= 0 ? 0 : n === 'fever' || n === 'surge' || n === 'ride' || v > .98 ? 1 : FX.calm ? v : Math.sin(t * (30 - v * 12)) < 0 ? .12 : 1;      // 剩一秒多就開始閃，越閃越快
         k[n] = all ? 1 : damp(k[n], on, n === 'fever' ? 7 : v > 0 && v < .98 ? 26 : 11, dt);
       }
-      k.mult = all ? 1 : damp(k.mult, clamp(((o.mult || 1) - 2) / 6, 0, 1), 5, dt);
-      A.uFev.value = k.fever; A.uMag.value = k.magnet; A.uSlow.value = k.slow; A.uSur.value = Math.max(k.surge, k.ride * .8); A.uBub.value = k.bubble; A.uMul.value = k.mult;
-      const v = n => k[n] > .02; this.halo.visible = v('fever') || v('magnet') || v('slow') || v('surge') || v('ride'); this.flame.visible = v('fever'); this.flame2.visible = v('fever') && !this.low || !!all; this.shield.visible = v('bubble'); this.streak.position.y = o.y * .85; this.streak.visible = (v('fever') || v('surge') || v('ride')) && !FX.calm || !!all;
-      this.trail.visible = v('fever') || v('surge') || v('ride') || k.mult > .05; for (const s of this.stars) s.visible = v('double');
+      const rl = this.rail = all ? 1 : damp(this.rail || 0, o.rail ? 1 : 0, 8, dt); k.mult = all ? 1 : damp(k.mult, clamp(((o.mult || 1) - 2) / 6, 0, 1), 5, dt);
+      A.uFev.value = k.fever; A.uMag.value = k.magnet; A.uSlow.value = k.slow; A.uSur.value = Math.max(k.surge, k.ride * .8, rl * .6); A.uBub.value = k.bubble; A.uMul.value = k.mult;
+      const v = n => k[n] > .02; this.halo.visible = v('fever') || v('magnet') || v('slow') || v('surge') || v('ride'); this.flame.visible = v('fever'); this.flame2.visible = v('fever') && !this.low || !!all; this.shield.visible = v('bubble'); this.streak.position.y = o.y * .85; this.streak.visible = (v('fever') || v('surge') || v('ride') || rl > .02) && !FX.calm || !!all;
+      this.trail.visible = v('fever') || v('surge') || v('ride') || rl > .02 || k.mult > .05; for (const s of this.stars) s.visible = v('double');
       const big = 1 + .42 * k.fever; this.g.position.set(o.x, 0, o.z); this.g.rotation.y = o.yaw; this.flame.position.y = this.flame2.position.y = o.y; this.flame.scale.setScalar(big * 1.02); this.flame2.scale.setScalar(big * 1.06); this.shield.position.y = o.y + .92 * big; this.shield.scale.setScalar(big * (.7 + .3 * k.bubble)); this.halo.position.y = .045;
       if (v('double')) for (let i = 0; i < 2; i++) { const s = this.stars[i], a = t * 3.4 + i * Math.PI; s.position.set(Math.cos(a) * 1.25 * big, o.y + 1.55 * big + Math.sin(t * 5 + i) * .12, Math.sin(a) * .8); s.rotation.set(0, Math.sin(a) * .7, t * 2); s.scale.setScalar(k.double * (1.15 + .2 * Math.sin(a))); }
       if (this.trail.visible) this.ribbon(o, big); else this.fresh = true;
@@ -414,7 +430,7 @@
       this.tp.needsUpdate = true;
     }
     shift(dx, dz) { for (const q of this.hist) { q[0] -= dx; q[2] -= dz; } }
-    clear() { for (const n in this.k) this.k[n] = 0; this.fresh = true; for (const n of ['halo', 'flame', 'flame2', 'shield', 'streak', 'trail']) this[n].visible = false; for (const s of this.stars) s.visible = false; }
+    clear() { for (const n in this.k) this.k[n] = 0; this.rail = 0; this.fresh = true; for (const n of ['halo', 'flame', 'flame2', 'shield', 'streak', 'trail']) this[n].visible = false; for (const s of this.stars) s.visible = false; }
   };
 
   /* ───────── 騎鯨魚：從路面底下衝上來托住螃蟹，結束後往旁邊潛走 ───────── */
@@ -478,7 +494,7 @@
   };
 
   /* ───────── 章魚王 ───────── */
-  const SC = 3.0, Y0 = 9.4;                               // 放大倍數、身體中心的高度：觸手比鏡頭略低一點點而已，不會擋到路面障礙，皇冠也不會被血條蓋住
+  const INKY = C('#1c0b34'), INKB = C('#4a2390'), SC = 3.0, Y0 = 9.4;                               // 放大倍數、身體中心的高度：觸手比鏡頭略低一點點而已，不會擋到路面障礙，皇冠也不會被血條蓋住
   FX.King = class {
     constructor(w) {
       this.w = w; const M = kingModel(), mt = this.mat = uber({ roughness: .5, emissive: '#ffffff', emissiveIntensity: 0 }, { rim: 1.0, cau: .45 });
@@ -492,9 +508,11 @@
       this.off = V(0, 0, -34); this.to = V(0, 0, 0); this.state = 0; this.k = 1; this.f = 34; this.dx = 0; this.dz = -1; this.reset(); this.anim(0, 0);
     }
     // state：0 不在、1 對戰、2 退場、3 被打倒
-    reset() { this.t = this.inT = this.hitT = this.downT = this.blink = this.look = this.slam = this.rage = 0; this.hp = 1; this.blinkT = 1.5; this.slamT = 2; this.snap = true; this.splashed = false; this.crown.position.set(...this.crownAt); this.crown.rotation.set(-.22, .2, -.36); this.crown.scale.setScalar(1.06); this.mat.emissiveIntensity = 0; this.mat.color.setRGB(1, 1, 1); this.body.rotation.set(0, 0, 0); this.body.scale.setScalar(1); }
+    reset() { this.t = this.inT = this.inkT = this.hitT = this.downT = this.blink = this.look = this.slam = this.rage = 0; this.hp = 1; this.blinkT = 1.5; this.slamT = 2; this.snap = true; this.splashed = false; this.crown.position.set(...this.crownAt); this.crown.rotation.set(-.22, .2, -.36); this.crown.scale.setScalar(1.06); this.mat.emissiveIntensity = 0; this.mat.color.setRGB(1, 1, 1); this.body.rotation.set(0, 0, 0); this.body.scale.setScalar(1); }
     show(on) { if (on) { this.reset(); this.state = 1; this.root.visible = true; } else if (this.snap) this.gone(); else if (this.state === 1) this.state = 2; }        // snap：場景剛清掉（重新開始），直接收走不演退場
     gone() { this.state = 0; this.root.visible = false; }
+    toss(x) { if (this.state !== 1 || this.slam > .5) return; this.slam = .9; this.slamS = x < 0 ? -1 : 1; this.slamT = Math.max(this.slamT, 1); }        // 丟炸彈：靠近落點那隻手抬高甩下來
+    spit() { if (this.state === 1) { this.inkT = 1; this.inkN = 0; } }
     hit(k) { this.hp = k; this.hitT = 1; this.slamT = Math.max(this.slamT, .8); }
     down() { if (this.state && this.state !== 3) { this.state = 3; this.downT = 0; this.side = Math.random() < .5 ? -1 : 1; this.splashed = false; } }
     get alive() { return this.state === 1; }
@@ -525,21 +543,29 @@
         for (const h of dry ? [.5, 1.5] : [4, 8]) { w.burst(X, h, Z, { n: 45, v: 9, up: dry ? 15 : 10, size: .5, life: 1.4, spread: 2.4, vx: -rx * n + v.x * .5, vz: -rz * n + v.z * .5, col: dry && h < 1 ? '#f0d9a0' : null }); w.burst(X, h, Z, { n: 6, v: 4, up: 4, size: 3.2, life: 1.2, spread: 2, a: .5, grav: 4, vx: v.x * .5, vz: v.z * .5 }); }
         w.jackpot(X, dry ? 2 : 7, Z, 34, -rx, -rz); w.onSplash && w.onSplash();
       }
+      if (this.inkT > 0 && this.state === 1) this.ink(dt, fx, fz);
       if (this.state === 1 && Math.random() < dt * 14) { const a = Math.random() * TAU; w.drop(r.position.x + Math.cos(a) * 4 * this.k, r.position.y - 4.5 * this.k, r.position.z + Math.sin(a) * 3 * this.k, v.x * .7, -1, v.z * .7, .16 + Math.random() * .12, 1, w.foamC(), .8, 12); }     // 身上一直滴水
+    }
+    // 噴墨：先鼓成一顆球憋氣，再對著鏡頭吐一大口。inkT 從 1 倒數到 0，全長 .85 秒，前三成在憋
+    ink(dt, fx, fz) {
+      const w = this.w, r = this.root, R = Math.random, v = w.vel, k = 1 - (this.inkT = Math.max(0, this.inkT - dt / .85)); if (k < .26 || k > .74) return;
+      const p = r.position, X = p.x - v.dx * 3 * this.k, Y = p.y - 1.5 * r.scale.y, Z = p.z - v.dz * 3 * this.k, tx = fx - v.dx * 3 - X, ty = w.camH - .4 - Y, tz = fz - v.dz * 3 - Z, T = .42, low = w.opt.low;       // 飛到鏡頭前要 T 秒
+      if (!this.inkN) { this.inkN = 1; w.ring(X, Y, Z, '#7a3cff', 9 * this.k, 1, .4); w.burst(X, Y, Z, { n: 14, v: 6, up: 3, size: 1.6, life: .5, spread: 1, a: .8, grav: 2, col: INKY, vx: v.x, vz: v.z }); }
+      for (let i = (low ? 70 : 150) * dt; i > R(); i--) { const q = R() * TAU, s = Math.sqrt(R()) * 4.5, big = R() < .4; w.drop(X + (R() - .5) * 1.2, Y + (R() - .5) * 1.0, Z + (R() - .5) * 1.2, tx / T + v.x + Math.cos(q) * s, ty / T + Math.sin(q) * s * .7 + 3.2, tz / T + v.z + Math.sin(q) * s, big ? .7 + R() * 1.1 : .2 + R() * .35, T * (.8 + R() * .35), i & 1 ? INKY : INKB, .96, 15); }
     }
     anim(dt, side) {
       const t = this.t, down = this.state === 3, q = this.downT, b = this.body, h = this.hitT = Math.max(0, this.hitT - dt * 1.7), hurt = h > .25 && !down, mad = this.rage = damp(this.rage, down ? 0 : clamp(1.15 - this.hp, 0, 1), 3, dt), warm = !!this.warm;
       if ((this.blinkT -= dt) < 0) { this.blinkT = 1.8 + Math.random() * 2.6; this.blink = 1; } this.blink = Math.max(0, this.blink - dt * 5.5); this.look = damp(this.look, side, 7, dt);
       if ((this.slamT -= dt) < 0) { this.slamT = 2.3 + Math.random() * 1.6; this.slam = 1; this.slamS = Math.random() < .5 ? -1 : 1; } const fl = this.slam = Math.max(0, this.slam - dt / .95);
-      const br = Math.sin(t * (2.2 + mad * 1.6)), sq = 1 + br * .025 - Math.sin(h * 9) * h * .16, roar = fl > .30 && fl < .92 || this.inT < 1 && this.inT > .55;
+      const br = Math.sin(t * (2.2 + mad * 1.6)), sq = 1 + br * .025 - Math.sin(h * 9) * h * .16, ik = this.inkT > 0 ? 1 - this.inkT : 0, puff = ik ? step(0, .24, ik) * step(.42, .28, ik) : 0, blow = ik > .26 && ik < .78, roar = blow || !ik && fl > .30 && fl < .92 || this.inT < 1 && this.inT > .55;
       this.mat.emissiveIntensity = down ? Math.max(0, .5 - q * 2) : Math.pow(h, 4) * .8; this.mat.color.setRGB(1 + mad * .28, 1 - mad * .12, 1 - mad * .16);                       // 血越少臉越紅
-      this.head.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); this.head.position.y = br * .03 - h * .08; this.head.rotation.set(-h * .30 * Math.cos(h * 8) + .06 + (roar ? .08 : 0), this.look * -.14, Math.sin(t * 1.1) * .05 + (mad > .3 ? Math.sin(t * 31) * .012 * mad : 0));
+      const wd = (1 + puff * .34) / Math.sqrt(sq); this.head.scale.set(wd, sq * (1 + puff * .10 - (blow ? .10 : 0)), wd * (blow ? 1.16 : 1)); this.head.position.y = br * .03 - h * .08; this.head.rotation.set(-h * .30 * Math.cos(h * 8) + .06 + (roar ? .08 : 0), this.look * -.14, Math.sin(t * 1.1) * .05 + (mad > .3 ? Math.sin(t * 31) * .012 * mad : 0));
       if (down) { b.rotation.set(Math.sin(q * 5) * .25, q * 7.5, q * 1.5 * -this.side); b.scale.setScalar(1 - step(1.2, 2.1, q) * .5); } else b.rotation.set(0, 0, Math.sin(t * .9) * .04);
       for (const e of this.eyes) {
         e.iris.visible = e.lid.visible = !hurt && !down; e.ouch.visible = hurt || warm; e.dizzy.visible = down || warm; e.dizzy.rotation.z = -t * 9 * e.s;
         e.iris.rotation.set(.20, this.look * .42 - e.s * .10, 0); const bl = Math.sin(Math.min(1, this.blink) * Math.PI); e.lid.rotation.set(-.42 + bl * 1.25 - (roar ? .12 : 0) + mad * .10, 0, e.s * (.36 + mad * .10) * (1 - bl * .7));
       }
-      this.open.visible = hurt || down || roar || warm; this.grim.visible = !(hurt || down || roar) || warm; this.open.scale.set(1 + (roar ? .35 : 0), roar ? 1.55 : 1 + Math.sin(t * 12) * .1, 1);
+      this.open.visible = hurt || down || roar || warm; this.grim.visible = !(hurt || down || roar) || warm; this.open.scale.set(1 + (roar ? .35 : 0), roar ? 1.55 : 1 + Math.sin(t * 12) * .1, 1); if (blow) this.open.scale.set(.95 + Math.sin(t * 40) * .08, 1.35, 2.2);
       if (down) { const c = this.crown, k = Math.min(q, 1.6); c.position.set(this.crownAt[0] + k * .9 * this.side, this.crownAt[1] + k * 3.4 - k * k * 2.6, this.crownAt[2] + k * .6); c.rotation.x = k * 7; }      // 皇冠飛掉
       else this.crown.rotation.z = -.36 - Math.sin(t * 2.2 + .6) * .04 - h * .35 * Math.sin(h * 14);
       // 舉起來的兩隻手：平常慢慢晃，偶爾抬高再拍下去

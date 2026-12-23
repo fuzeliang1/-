@@ -26,6 +26,10 @@
       this.chain = 0; this.chainT = 0; this.mult = 1; this.topMult = 1; this.gauge = 0; this.fever = 0; this.surge = 0; this.showerLeft = 0; this.flying = false;
       this.pow = { magnet: 0, double: 0, bubble: 0, slow: 0 }; this.powMax = { ...this.pow };
       this.letters = this.track.got; this.hpBoss = this.maxBoss = this.stage ? this.stage.hp : 0; this.jumpS = -99; this.rollS = -99;
+      // 滑軌、小偷、墨汁。小偷用自己的一組亂數，不會動到路線
+      this.rail = null; this.railN = this.railOff = this.trick = this.tricks = 0; this.rails = this.caught = this.parries = 0;
+      this.thief = null; this.Q = G.rng(this.track.first.seed ^ 0x7e1f); this.thiefAtD = this.stage ? this.stage.len * (.18 + this.Q() * .12) : 420 + this.Q() * 200;
+      this.ink = 0; this.inkT = 9;
       this.ride = 0; this.skyLeft = 0; this.pet = o.pet || null; this.petT = 6;
       if (this.pet === 'turtle') this.pow.bubble = this.powMax.bubble = 40;
       // 給任務和星星用的統計
@@ -67,6 +71,7 @@
     }
 
     steer(dir) {
+      if (this.rail) { this.railSteer(dir); return; }
       if (dir === this.tap.dir && this.time - this.tap.t < DOUBLE_TAP) return;
       if (dir === this.bumpDir && this.bump > 3 - DOUBLE_TAP) return;       // 剛彈回來，手指還沒停
       const c = this.commit, left = this.seg.len - this.s;
@@ -83,6 +88,7 @@
       const to = this.lane + dir;
       if (to < 0 || to > 2) { this.emit('edge', { dir }); return; }
       this.fromLane = this.lane; this.lane = to; this.laneClock = 0;
+      if (this.ink > 0 && !this.ghost) this.ink = Math.max(0, this.ink - .2);   // 左右甩一甩，墨汁掉得快
       this.emit('lane', { dir });
     }
 
@@ -93,18 +99,21 @@
     }
 
     jump() {
+      if (this.rail) { this.railTrick(); return; }
       if (this.dash > 0 || this.ride > 0) return;
       if (this.ground || this.coyote > 0) {
         this.ground = false; this.coyote = 0; this.roll = 0; this.jumps = 1; this.jumpBuf = 0; this.jumpS = this.s;
         this.vy = G.jumpV * (this.shell === 'float' ? 1.06 : 1);
         this.emit('jump');
       } else if (this.shell === 'teapot' && this.jumps < 2) {
+        if (this.vy > C.JUMP2_V) return;                                   // 還在往上衝（剛踩彈床）：二段跳留著，不然反而會跳得更低
         this.jumps = 2; this.vy = C.JUMP2_V; this.roll = 0; this.rollBuf = 0;
         this.emit('jump2');
       } else this.jumpBuf = .17;
     }
 
     duck() {
+      if (this.rail) { this.endRail(false); this.vy = -12; return; }          // 往下滑：自己跳下來
       if (this.dash > 0 || this.ride > 0) return;
       if (this.ground) { this.roll = C.ROLL_T; this.rollS = this.s; this.emit('roll'); }
       else { this.vy = Math.min(this.vy, -24); this.rollBuf = .4; this.jumpBuf = 0; this.emit('slam'); }
@@ -128,7 +137,7 @@
       this.bare = this.shell ? 0 : this.bare + dt;
 
       // 速度
-      const goal = this.baseV * (this.ride > 0 ? 1.2 : this.dash > 0 ? 1.6 : this.surge > 0 ? 1.38 : this.fever > 0 ? 1.15 : 1) * (this.pow.slow > 0 ? .72 : 1) * (this.shell ? 1 : 1.03) * (1 - .42 * this.stumble) * (this.won ? Math.max(0, 1 - this.wonT / 2.1) : 1);   // 過關後滑行到停
+      const goal = this.baseV * (this.ride > 0 ? 1.2 : this.rail ? 1.15 : this.dash > 0 ? 1.6 : this.surge > 0 ? 1.38 : this.fever > 0 ? 1.15 : 1) * (this.pow.slow > 0 ? .72 : 1) * (this.shell ? 1 : 1.03) * (1 - .42 * this.stumble) * (this.won ? Math.max(0, 1 - this.wonT / 2.1) : 1);   // 過關後滑行到停
       this.v += (goal - this.v) * Math.min(1, dt * (this.time < 1.5 ? 2.6 : 7));
       const ds = this.v * dt;
       const ps = this.s, px = this.x;
@@ -140,6 +149,7 @@
       this.x += clamp(tx - this.x, -step, step);
 
       if (this.ride > 0) this.riding(dt);
+      else if (this.rail) this.railing(dt);
       else if (this.dash > 0) this.dashing(dt);
       else this.vertical(dt);
 
@@ -147,7 +157,7 @@
       if (this.dead) return;
       this.collide(ps, px);
       if (this.ghost) return;
-      this.collect(dt); this.pads(ps);
+      this.collect(dt); this.pads(ps); this.chase(dt);
       if (this.seg.goal && !this.won && this.s >= this.seg.goal) this.win('goal');
 
       // 光著身子時，隨時確認前方幾秒內有殼可撿
@@ -162,9 +172,10 @@
       if (this.chainT > 0 && this.fever <= 0 && (this.chainT -= dt) <= 0 && this.mult > 1) { // 停太久：掉一級，不會整個歸零
         this.mult--; this.chain = C.COMBO[this.mult - 1]; this.chainT = this.mult > 1 ? C.COMBO_T * .6 : 0; this.emit('comboend', { mult: this.mult });
       }
-      if (this.won) { this.wonT += dt; return; }
+      if (this.won) { this.wonT += dt; this.ink = 0; return; }
+      if (this.track.has.bomb && !this.ghost) this.inking(dt);
       // 小河豚：每隔十秒撞碎同一條車道上最近的障礙
-      if (this.pet === 'puffy' && !this.ghost && (this.petT -= dt) <= 0 && this.ride <= 0) {
+      if (this.pet === 'puffy' && !this.ghost && (this.petT -= dt) <= 0 && this.ride <= 0 && !this.rail) {
         const o = this.seg.obs.filter(o => !o.gone && this.lane >= o.a && this.lane <= o.b && o.s0 > this.s + 2 && o.s0 < this.s + this.v * 1.1).sort((a, b) => a.s0 - b.s0)[0];
         if (o) { this.petT = 10; this.smash(o, 'pet'); this.smashes++; this.reward('smash', 2, 15); this.emit('petpop', { o }); }
       }
@@ -184,7 +195,7 @@
       if (m > this.mult) { this.mult = m; this.topMult = Math.max(this.topMult, m); this.emit('combo', { mult: m }); }
       if (this.fever <= 0 && !this.won) {
         this.gauge = Math.min(1, this.gauge + (C.FEVER_GAIN[kind] || 0) * (this.shell === 'lamp' ? 1.6 : 1) * (this.pet === 'ray' ? 1.3 : 1));
-        if (this.gauge >= 1 && this.dash <= 0) this.startFever();
+        if (this.gauge >= 1 && this.dash <= 0 && !this.rail) this.startFever();      // 滑軌上先存著，滑完再爆發：閃光會蓋住下一截軌道
       }
     }
     startRide() {
@@ -203,25 +214,111 @@
       this.emit('quake', { n, wide: lane == null });
     }
     pads(ps) {
-      if (this.dash > 0 || this.ride > 0 || this.y > .5) return;
+      if (this.dash > 0 || this.ride > 0 || this.rail) return;
       for (const p of this.seg.pads) {
-        if (p.used || this.s < p.s - .5 || ps > p.s + .9 || Math.abs(this.x - p.x) > 1.15) continue;
+        if (p.used || this.y > (p.type === 'rail' ? 2.6 : .5) || this.s < p.s - .5 || ps > p.s + .9 || Math.abs(this.x - p.x) > 1.15) continue;
         p.used = 1; this.stumble = 0;
         if (p.type === 'whale') { this.startRide(); return; }
+        if (p.type === 'rail') { this.startRail(p); return; }
         if (p.type === 'spring') { this.ground = false; this.flying = true; this.roll = this.rollBuf = this.jumpBuf = this.coyote = 0; this.jumps = 1; this.vy = G.jumpV * C.SPRING_K; this.springs++; this.reward('perfect', 4, 20); this.emit('spring', { p }); }
         else { this.surge = C.SURGE_T; this.reward('perfect', 4, 20); this.emit('surge', { p }); }
       }
     }
     win(why) {
-      this.won = true; this.fever = this.surge = this.ride = 0; this.dash = 0; this.danger = 0; this.flying = false; this.commit = null;
+      if (this.thief && this.thief.state === 'run') this.thiefEnd('gone');
+      this.won = true; this.rail = null; this.fever = this.surge = this.ride = 0; this.dash = 0; this.danger = 0; this.flying = false; this.commit = null;
       // 滑行到停下來、再到回頭鏡頭的這一段清空，跳舞時才不會被道具或障礙擋住
       const clear = (g, a, b) => { for (const q of g.items) if (q.s > a && q.s < b) q.got = 1; for (const q of g.pads) if (q.s > a && q.s < b) q.used = q.off = 1; for (const o of g.obs) if (!o.gone && o.s1 > a && o.s0 < b) this.smash(o, 'quake'); }, far = this.s + this.v * 1.15 + 14;
       clear(this.seg, this.s - 4, far); for (const e of this.seg.exits) if (e.seg) clear(e.seg, -9, far - this.seg.len);
-      this.track.shower(this.seg, this.s + 6, 70); this.emit('win', { why });
+      // 慶祝時飛進來的珍珠先一次算好：成果在過關那一刻就存檔了，之後吸到的只是表演
+      const n = this.seg.pearls.length; this.track.shower(this.seg, this.s + 6, 70); for (const p of this.seg.pearls.slice(n)) this.pearls += this.worth(p);
+      this.emit('win', { why });
     }
     shootBoss() {
       if (this.won || !this.maxBoss) return; this.hpBoss = Math.max(0, this.hpBoss - 1); this.reward('stomp', 8, 150); this.emit('bosshit', { hp: this.hpBoss, max: this.maxBoss });
       if (!this.hpBoss) this.win('boss');
+    }
+
+    /* ── 滑軌 ── */
+    startRail(p) {
+      this.rail = p.rail; this.railN = this.railOff = this.trick = this.tricks = 0; this.queued = 0; this.flying = false; this.stumble = 0;
+      this.lane = this.fromLane = p.lane; this.roll = this.rollBuf = this.jumpBuf = this.coyote = 0; this.ground = false; this.vy = 0;
+      this.reward('perfect', 4, 30); this.emit('rail', { p, rail: p.rail });
+    }
+    // 這條車道現在有沒有軌道；early 是可以提早多少公尺換過去
+    railPart(lane, early = 0) { return this.rail.parts.findIndex(q => q.lane === lane && this.s > q.s0 - early && this.s < q.s1); }
+    railSteer(dir) {
+      if (this.trick > 0) { this.queued = dir; return; }                    // 轉圈轉到一半不能換軌：花招的風險就在這裡
+      const to = this.lane + dir, i = this.railPart(to, this.v * .3);
+      if (i < 0) { this.emit('edge', { dir }); return; }                     // 那邊沒有軌道，按了也不會掉下去
+      this.fromLane = this.lane; this.lane = to; this.laneClock = 0; this.railOff = 0;
+      if (i > this.railN) { this.railN = i; this.reward('perfect', 3, 25); }
+      this.emit('railhop', { lane: to, n: i, dir });
+    }
+    railTrick() {
+      if (this.trick > 0) return;
+      this.trick = C.TRICK_T; this.tricks++; this.reward('trick', 2, 10 * Math.min(8, this.tricks)); this.emit('trick', { n: this.tricks });
+    }
+    railing(dt) {
+      this.roll = 0; this.ground = false; this.jumps = 1; this.vy = 0; this.y += (C.RAIL_Y - this.y) * Math.min(1, dt * 11);
+      if (this.trick > 0 && (this.trick -= dt) <= 0) { this.trick = 0; if (this.queued) { const q = this.queued; this.queued = 0; this.railSteer(q); } }
+      const last = this.rail.parts[this.rail.parts.length - 1];
+      if (this.s >= last.s1 && this.lane === last.lane) { this.endRail(true); return; }
+      if (this.railPart(this.lane, this.v * .35) >= 0) this.railOff = 0; else if ((this.railOff += dt) > .14) this.endRail(false);
+    }
+    endRail(full) {
+      const n = this.tricks; this.rail = null; this.trick = this.queued = 0; this.flying = true; this.vy = full ? 5 : 1; this.inv = Math.max(this.inv, 1.1);   // 掉下來不扣殼，著地還有震波
+      if (full) { this.rails++; this.reward('chest', 8, 150); }
+      this.emit('railend', { full, n });
+    }
+
+    /* ── 珍珠小偷 ── */
+    // 牠在哪一段路的哪裡：可能已經轉過前面的彎
+    thiefAt(out = {}) {
+      const q = this.thief; if (!q) return null; let g = this.seg, s = this.s + q.gap;
+      if (s > g.len) { q.dir = q.dir || (this.commit ? this.commit.dir : this.autoDir()); const e = this.exit(q.dir);      // 牠先選好走哪邊，之後不會變；岔路上要追就得跟牠轉同一邊
+        if (e && e.seg) { s -= g.len; g = e.seg; } }
+      out.seg = g; out.s = s; out.x = q.x; out.y = q.y; return out;
+    }
+    chase(dt) {
+      const Q = this.Q;
+      if (!this.thief) {
+        if (!this.track.has.thief || this.won || this.tutorial || this.dist < this.thiefAtD) return;
+        const goal = this.seg.goal ? this.seg.goal - this.s : 1e9;
+        if (!this.shell || this.ride > 0 || this.rail || this.dash > 0 || this.mighty || this.commit || this.seg.len - this.s < this.v * 3 || goal < this.v * 9) return;
+        const lane = (this.lane + 1 + (Q() * 2 | 0)) % 3;
+        this.thief = { gap: 20, lane, x: G.laneX(lane) + (lane ? 5 : -5), y: 0, vy: 0, t: C.THIEF_T, T: C.THIEF_T, state: 'run', st: 0, hop: 1.6, drop: 0 };
+        this.emit('thief'); return;
+      }
+      const q = this.thief; q.st += dt;
+      if (q.state !== 'run') { q.gap += this.v * dt * (q.state === 'gone' ? .35 : -.55); if (q.st > 1.1) this.thief = null; return; }   // 被抓到的往後退，溜走的往前跑
+      const at = this.thiefAt(this._at = this._at || {}), g = at.seg, s = at.s, near = (l, a, b, k) => g.obs.some(o => !o.gone && l >= o.a && l <= o.b && o.s1 > s + a && o.s0 < s + b && (!k || k[o.k]));
+      // 換道：只換到前面沒有東西擋住的車道，跟著牠跑才不會害人撞牆
+      if ((q.hop -= dt) <= 0) {
+        const safe = [q.lane - 1, q.lane + 1].filter(l => l >= 0 && l <= 2 && !near(l, -1, this.v * 1.1, { X: 1, L: 1 }));
+        if (safe.length) { const to = safe[Q() * safe.length | 0]; this.emit('thiefhop', { dir: to - q.lane }); q.lane = to; } q.hop = 1.35 + Q() * 1.1;
+      }
+      q.x += clamp(G.laneX(q.lane) - q.x, -13 * dt, 13 * dt);
+      // 遇到東西就跳過去
+      const o = g.obs.find(o => !o.gone && q.lane >= o.a && q.lane <= o.b && o.s1 > s - .6 && o.s0 < s + this.v * .12), hole = g.gaps.some(o => q.lane >= o.a && q.lane <= o.b && o.s1 > s && o.s0 < s + this.v * .12);
+      q.y += ((o ? o.k === 'R' ? 3.4 : o.y1 + .15 : hole ? 1.3 : 0) - q.y) * Math.min(1, dt * 13);
+      const same = Math.abs(q.x - this.x) < 1.1; q.gap = Math.min(27, q.gap + dt * (same ? -C.THIEF_IN : C.THIEF_OUT) - Math.max(0, this.v - this.baseV) * dt * .5);
+      // 一路掉珍珠，引人跟上去
+      if ((q.drop += this.v * dt) > 4.6 && s > C.W + 1 && s < Math.min(g.goal || 1e9, g.len - C.W)) { q.drop = 0; if (!near(q.lane, -1, 1) && !hole && g.pearls.length < 400) g.pearls.push({ s, x: q.x, y: .72, got: 0, big: 0, fever: 1 }); }
+      q.t -= dt;
+      if (q.gap < 1.7 && same && this.y < 3) this.thiefEnd('caught'); else if (q.t <= 0) this.thiefEnd('gone'); else q.gap = Math.max(1.7, q.gap);
+    }
+    thiefEnd(state) {
+      const q = this.thief; q.state = state; q.st = 0; this.thiefAtD = this.stage ? 1e9 : this.dist + 650 + this.Q() * 350;
+      if (state === 'gone') { this.emit('thiefgone'); return; }
+      const n = this.shell === 'ingot' ? 50 : 25; this.caught++; this.chests++; this.pearls += n; this.reward('chest', 12, 300); this.emit('caught', { pearls: n });
+    }
+
+    // 章魚王噴墨：第一次受傷之後才會，快轉彎時不噴
+    inking(dt) {
+      if (this.ink > 0) this.ink = Math.max(0, this.ink - dt / C.INK_T);
+      if (this.hpBoss >= this.maxBoss || (this.inkT -= dt) > 0 || this.seg.len - this.s < this.v * 2.2 || this.commit || !this.shell || this.mighty) return;
+      this.ink = 1; this.inkT = 9 + this.Q() * 5; this.emit('ink');
     }
 
     // 腳下的高度；斷路上方回傳 -Infinity
@@ -303,6 +400,7 @@
       // 給畫面用：轉角前後的弧線資料
       this.turn = { a, ax, as: at, b, bx: x2, bs: s2 - extra, dir, r: clamp(at - (this.commit ? this.commit.s : at), 0, ARC) };
       this.seg = b; this.s = s2; this.x = x2;
+      if (this.thief && !this.ghost) { if (this.thief.state === 'run' && this.thief.dir && this.thief.dir !== dir) { this.thief = null; this.thiefAtD = this.stage ? 1e9 : this.dist + 500; this.emit('thiefgone'); } else this.thief.dir = 0; }
       this.lane = clamp(Math.round(x2 / C.LANE) + 1, 0, 2); this.fromLane = this.lane;
       this.commit = null; this.laneClock = 9; this.hitSet.clear();
       if (!this.ghost) this.track.grow(b, b.exits.length > 1 ? 1 : 2);
@@ -323,6 +421,7 @@
     }
 
     collide(ps, px) {
+      if (this.rail) return;                                                // 在軌道上，底下的東西都碰不到
       const h = this.height, s = this.s, x = this.x;
       for (const o of this.seg.obs) {
         if (o.gone || s + HL < o.s0 || s - HL > o.s1 || this.hitSet.has(o)) continue;
@@ -338,8 +437,9 @@
         if (x + HW <= x0 || x - HW >= x1) continue;
         if (this.y >= o.y1 - .3 && o.k === 'L') continue;                 // 踩在船底上
         // 從上面踩下來：踩扁，再彈起來
-        if (this.vy < 0 && !this.ground && this.dash <= 0 && G.OB_TYPES[o.type].stomp && this.y > .3 && this.y < o.y1 + .12) {
+        if (this.vy < 0 && !this.ground && this.dash <= 0 && G.OB_TYPES[o.type].stomp && this.y > (G.OB_TYPES[o.type].soft ? .1 : .3) && this.y < o.y1 + (G.OB_TYPES[o.type].soft || .12)) {
           this.smash(o, 'stomp'); this.vy = G.jumpV * .92; this.jumps = 1; this.rollBuf = 0; this.jumpS = -99;
+          if (o.type === 'bomb') { if (!this.ghost) { this.parries++; this.emit('parry', { o }); this.shootBoss(); } continue; }   // 踩回去打章魚王
           if (!this.ghost) { this.stomps++; this.reward('stomp', 8, 50); this.emit('stomp', { o }); } continue;
         }
         if (this.y > o.y1 - .08 || this.y + h < o.y0) continue;
@@ -370,7 +470,7 @@
     }
 
     hit(why, o) {
-      if (this.ride > 0) return;
+      if (this.ride > 0 || this.rail) return;
       if (this.dash > 0 || this.mighty) { if (o) { this.smash(o, 'dash'); if (!this.ghost) { this.smashes++; this.reward('smash', 2, 15); } } return; }
       if (this.inv > 0) { if (o) this.hitSet.add(o); return; }
       this.smash(o, 'hit');
@@ -394,7 +494,7 @@
     collect(dt) {
       const s = this.s, x = this.x, y = this.y, pull = this.shell === 'conch' || this.dash > 0 || this.mighty || this.pow.magnet > 0, far = this.pow.magnet > 0 || this.fever > 0 ? 13 : 8;
       for (const p of this.seg.pearls) {
-        if (p.got) continue;
+        if (p.got || p.rail && !this.rail && !p.pull) continue;                       // 軌道上的珍珠要上去滑才撿得到
         const d = p.s - s;
         if (d > 14 || d < -1.5) continue;
         if (!p.pull && this.pet === 'seahorse' && d < 3 && d > -1 && Math.abs(p.y - this.y - .6) < 2) p.pull = .001;
@@ -411,7 +511,8 @@
       }
     }
 
-    gain(p) { p.got = 1; this.pearls += (p.big ? 10 : 1) * (this.shell === 'ingot' ? 2 : 1); this.reward(p.big ? 'big' : 'pearl', p.big ? 5 : 1, p.big ? 50 : 5); this.emit(p.big ? 'big' : 'pearl', { p }); }
+    worth(p) { return (p.big ? 10 : 1) * (this.shell === 'ingot' ? 2 : 1); }
+    gain(p) { const n = this.worth(p); p.got = 1; if (this.won) { this.emit(p.big ? 'big' : 'pearl', { p, n }); return; } this.pearls += n; this.reward(p.big ? 'big' : 'pearl', p.big ? 5 : 1, p.big ? 50 : 5); this.emit(p.big ? 'big' : 'pearl', { p, n }); }
 
     take(it) {
       if (it.kind === 'shell') { this.wear(it.type); return; }

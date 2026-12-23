@@ -126,7 +126,7 @@
     sc.environment = env; sc.fog = new T.FogExp2(0xffffff, 0);                        // 燈光種類跟遊戲場景一樣，編好的著色器可以共用
     key.position.set(-2.4, 4.2, 3.4); key.castShadow = r.shadowMap.enabled; s.mapSize.set(512, 512); s.normalBias = .03; Object.assign(s.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 1, far: 12 });
     sc.add(key, key.target, new T.HemisphereLight('#e8fbff', '#86b7b0', 1.1)); cam.position.z = 5.2;
-    const rt = new T.WebGLRenderTarget(N, N, { type: T.HalfFloatType, samples: 4 }), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), qs = new T.Scene();
+    const rt = new T.WebGLRenderTarget(N, N, { type: T.HalfFloatType, samples: G.game && G.game.phone ? 2 : 4 }), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), qs = new T.Scene();
     const qm = new T.ShaderMaterial({ uniforms: { t: { value: rt.texture } }, blending: T.NoBlending, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `uniform sampler2D t; varying vec2 v; void main(){ vec4 c=texture2D(t,v); gl_FragColor=vec4(c.rgb/max(c.a,.001),1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -341,7 +341,9 @@
   // 薄片（尾鰭、背鰭）：座標三個一組
   const fin = pts => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pts.flat(), 3)); g.computeVertexNormals(); return g; };
 
-  M.fish = () => one0(b => { // 以白色為主，實際顏色由每條魚決定
+  // 魚群的實例幾何只複製屬性、不帶索引，所以要展開（共用頂點量過，沒有比較快）
+  M.fish = () => { const g = fishGeo().toNonIndexed(); g.computeBoundingSphere(); return g; };
+  const fishGeo = () => one0(b => { // 以白色為主，實際顏色由每條魚決定
     const back = C('#5f7480'), band = C('#8b9aa3');
     b.add(bodyLoft([[0, .02, .03, .03, 0], [.12, .1, .16, .15, 0], [.4, .16, .3, .28, 0], [.75, .08, .15, .14, 0], [1, .03, .06, .06, 0]], -.5, 1, 7, 8), { c: v => mix(Math.abs(v.z + .12) < .06 || Math.abs(v.z - .2) < .05 ? band : K.white, back, v.y * 2.4 - .1) });
     b.add(fin([[0, .02, .44], [0, .34, .84], [0, .06, .7], [0, -.02, .44], [0, -.06, .7], [0, -.34, .84], [0, .02, .44], [0, .06, .7], [0, -.06, .7]]), { two: true, c: '#dfe6ea' }).add(fin([[0, .26, -.2], [0, .5, .22], [0, .18, .24]]), { two: true, c: '#c4d0d6' }).add(fin([[0, -.24, -.05], [0, -.42, .24], [0, -.16, .22]]), { two: true, c: '#c4d0d6' });

@@ -19,33 +19,35 @@
   function noiseTexture(N = 256) {
     const R = G.rng(77), data = new Uint8Array(N * N * 4);
     const lattice = n => { const a = new Float32Array(n * n); for (let i = 0; i < a.length; i++) a[i] = R(); return a; };
-    const value = (a, n, x, y) => {                      // x、y 為 0..1，邊界會接起來
-      x *= n; y *= n;
-      const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi;
-      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-      const at = (i, j) => a[((j % n + n) % n) * n + (i % n + n) % n];
-      return (at(xi, yi) * (1 - fx) + at(xi + 1, yi) * fx) * (1 - fy) + (at(xi, yi + 1) * (1 - fx) + at(xi + 1, yi + 1) * fx) * fy;
+    // 一整張疊五層雜訊。每一欄、每一列的格子編號和內插比例只算一次；x、y 為 0..1，邊界會接起來
+    const fbm = () => {
+      const out = new Float64Array(N * N), L = [4, 8, 16, 32, 64].map(n => [lattice(n), n]), I = new Int32Array(N), J = new Int32Array(N), F = new Float64Array(N); let w = .5;
+      for (const [a, n] of L) {
+        for (let i = 0; i < N; i++) { const x = i / N * n, k = Math.floor(x), f = x - k; I[i] = k % n; J[i] = (k + 1) % n; F[i] = f * f * (3 - 2 * f); }
+        for (let j = 0; j < N; j++) { const p = I[j] * n, q = J[j] * n, fy = F[j], o = j * N; for (let i = 0; i < N; i++) { const u = I[i], v = J[i], fx = F[i]; out[o + i] += ((a[p + u] * (1 - fx) + a[p + v] * fx) * (1 - fy) + (a[q + u] * (1 - fx) + a[q + v] * fx) * fy) * w; } }
+        w *= .5;
+      }
+      for (let i = 0; i < out.length; i++) out[i] /= .97; return out;
     };
-    const fbm = () => { const l = [4, 8, 16, 32, 64].map(n => [lattice(n), n]); return (x, y) => { let s = 0, w = .5; for (const [a, n] of l) { s += value(a, n, x, y) * w; w *= .5; } return s / .97; }; };
     const f1 = fbm(), f2 = fbm(), wx = fbm(), wy = fbm();
     const cells = n => { const p = new Float32Array(n * n * 2); for (let i = 0; i < p.length; i++) p[i] = R(); return p; };
+    let d1 = 9, d2 = 9;                                   // 最近與次近的距離（平方），寫在外面就不用每點回傳一個陣列
     const worley = (p, n, x, y) => {
-      x *= n; y *= n; const xi = Math.floor(x), yi = Math.floor(y); let d1 = 9, d2 = 9;
+      x *= n; y *= n; const xi = Math.floor(x), yi = Math.floor(y); d1 = d2 = 9;
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
         const k = (((yi + j) % n + n) % n * n + ((xi + i) % n + n) % n) * 2;
         const dx = xi + i + p[k] - x, dy = yi + j + p[k + 1] - y, d = dx * dx + dy * dy;
         if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
       }
-      return [Math.sqrt(d1), Math.sqrt(d2)];
     };
     const c1 = cells(14), c2 = cells(6);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = i / N, y = j / N, k = (j * N + i) * 4;
-      data[k] = clamp((f1(x, y) - .5) * 1.7 + .5, 0, 1) * 255;
-      data[k + 1] = clamp((f2(x, y) - .5) * 1.7 + .5, 0, 1) * 255;
-      data[k + 2] = clamp(1 - worley(c1, 14, x, y)[0] * 1.15, 0, 1) * 255;
-      const [a, b] = worley(c2, 6, x + (wx(x, y) - .5) * .16, y + (wy(x, y) - .5) * .16);
-      data[k + 3] = Math.pow(1 - clamp((b - a) * 1.55, 0, 1), 3.2) * 255;
+      const x = i / N, y = j / N, q = j * N + i, k = q * 4;
+      data[k] = clamp((f1[q] - .5) * 1.7 + .5, 0, 1) * 255;
+      data[k + 1] = clamp((f2[q] - .5) * 1.7 + .5, 0, 1) * 255;
+      worley(c1, 14, x, y); data[k + 2] = clamp(1 - Math.sqrt(d1) * 1.15, 0, 1) * 255;
+      worley(c2, 6, x + (wx[q] - .5) * .16, y + (wy[q] - .5) * .16);
+      data[k + 3] = Math.pow(1 - clamp((Math.sqrt(d2) - Math.sqrt(d1)) * 1.55, 0, 1), 3.2) * 255;
     }
     const t = new T.DataTexture(data, N, N, T.RGBAFormat);
     t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter;
@@ -65,13 +67,17 @@
   /* ───────── 共用材質：three 的標準材質，再加上光網、邊緣光、發光與擺動 ─────────
      頂點屬性 fx = (自發光, 光澤, 擺動) */
   function patch(m, o = {}) {
-    const uMat = { value: new T.Vector2(o.cau ?? 1.1, o.rim ?? .55) };                 // 光網、邊緣光的強度用變數傳，不同材質就能共用同一支著色器
+    const uMat = { value: new T.Vector3(o.cau ?? 1.1, o.rim ?? .55, o.plain ? 1 : 0) };                 // 光網、邊緣光的強度、要不要忽略頂點色，都用變數傳，不同材質就能共用同一支著色器
     m.onBeforeCompile = sh => {
       sh.uniforms.uMat = uMat;
       for (const k of ['uTime', 'uNoise', 'uCau', 'uGlow', 'uSun', 'uTop', 'uLit']) sh.uniforms[k] = U[k];
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', `#include <common>
-          attribute vec3 fx; varying vec3 vFx; varying vec3 vWP; uniform float uTime;`)
+          attribute vec3 fx; varying vec3 vFx; varying vec3 vWP; uniform float uTime; uniform vec3 uMat;`)
+        .replace('#include <color_vertex>', `vColor = mix(color, vec3(1.), uMat.z);
+          #ifdef USE_INSTANCING_COLOR
+            vColor *= instanceColor;
+          #endif`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vFx = fx;
           { vec3 o_ = vec3(0.);
@@ -89,7 +95,7 @@
             vWP = (modelMatrix*w_).xyz; }`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec3 vFx; varying vec3 vWP; uniform sampler2D uNoise; uniform float uTime,uCau,uGlow,uLit; uniform vec2 uMat; uniform vec3 uSun,uTop;`)
+          varying vec3 vFx; varying vec3 vWP; uniform sampler2D uNoise; uniform float uTime,uCau,uGlow,uLit; uniform vec3 uMat; uniform vec3 uSun,uTop;`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, .13, vFx.y);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -106,7 +112,10 @@
     m.customProgramCacheKey = () => 'uber';
     return m;
   }
-  const uber = (p = {}, o) => patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: .78, metalness: 0, ...p }), o);
+  /* 每多一種「有沒有貼圖、有沒有頂點色」的組合，手機第一次開就要多編一支很大的著色器。
+     所以全部寫成同一種：沒有貼圖的給一格白色，沒有頂點色的用變數關掉；不透明的用 NoBlending，跟半透明的共用 */
+  let white = null; const blank = () => { if (!white) { white = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, T.RGBAFormat); white.needsUpdate = true; } return white; };
+  const uber = (p = {}, o) => patch(new T.MeshStandardMaterial({ roughness: .78, metalness: 0, blending: p.transparent ? T.NormalBlending : T.NoBlending, ...p, map: p.map || blank(), vertexColors: true }), { ...o, plain: p.vertexColors === false });
 
-  G.paint = { T, TAU, clamp, noiseTexture, canvas, patch, uber };
+  G.paint = { T, TAU, clamp, noiseTexture, canvas, patch, uber, blank };
 })();

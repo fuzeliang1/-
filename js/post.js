@@ -70,6 +70,9 @@
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`, U);
+      // 先送去編譯，不等第一次畫的時候才開始
+      const go = (m, to) => { this.quad.material = m; renderer.setRenderTarget(to); renderer.compile(this.scene, this.cam); }; go(this.down, this.chain[0]); go(this.up, this.chain[0]); go(this.comp, null);
+      go(this.keep = new T.MeshBasicMaterial({ side: T.BackSide, depthWrite: false, depthTest: false }), this.chain[0]); renderer.setRenderTarget(null);   // 烤環境圖每烤一張就會丟掉同一支再重編，這裡留一份著，十個海域就只編一次
     }
     size(w, h) { this.main.setSize(w, h); let a = w, b = h; for (const c of this.chain) { a = Math.max(2, a >> 1); b = Math.max(2, b >> 1); c.setSize(a, b); } this.u.asp.value = w / h; }
     pass(mat, src, dst, clear = true) { const u = mat.uniforms; if (src) { u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); } this.quad.material = mat; this.r.setRenderTarget(dst); this.r.autoClear = clear; this.r.render(this.scene, this.cam); }
@@ -84,4 +87,14 @@
     }
   }
   G.Post = Post;
+
+  /* 著色器提早送去編譯：顯示卡在背景編，主執行緒同時做模型，兩邊的時間重疊。
+     在 World 建好材質、烤好環境圖之後，做模型之前呼叫。只送出去，不等結果；漏掉的之後照常編，不會錯 */
+  G.prewarm = (r, w) => {
+    const sc = new T.Scene(), cam = new T.PerspectiveCamera(), geo = new T.BufferGeometry(), sun = new T.DirectionalLight(), rt = w.opt.low ? null : new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }), M = w.mats, was = r.getRenderTarget(), seen = new Set();
+    sc.fog = w.scene.fog; sc.environment = w.envs[0]; sun.castShadow = !w.opt.low; sc.add(sun, new T.HemisphereLight());        // 燈光、霧、環境圖的種類要跟遊戲場景一樣，編好的才能共用
+    const put = (m, kind = T.Mesh, tint) => { const o = new kind(geo, m, 1); if (tint) o.instanceColor = new T.InstancedBufferAttribute(new Float32Array(3), 3); sc.add(o); }, all = o => { for (const m of Object.values(o || {})) if (m && m.isMaterial) { if (!seen.has(m)) { seen.add(m); put(m, m === w.sea.blob ? T.InstancedMesh : T.Mesh); } } else if (m && m.constructor === Object && !('value' in m)) all(m); };
+    put(M.matte, T.InstancedMesh); put(M.glazeDS, T.InstancedMesh, true); put(M.matte, T.SkinnedMesh); all(M); all(w.sea); all(w.shine); all(G.LAND && G.LAND.mat);
+    if (rt) r.setRenderTarget(rt); r.compile(sc, cam); r.setRenderTarget(was); if (rt) rt.dispose(); sun.dispose();
+  };
 })();

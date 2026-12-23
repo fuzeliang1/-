@@ -10,6 +10,8 @@ globalThis.BOT = (() => {
     return H;
   }
   function decide(r) {
+    // 滑軌上：進了重疊的地方就換過去，空檔耍一次花招
+    if (r.rail) { const n = r.rail.parts[r.railN + 1]; if (n && r.s > n.s0 + 1) return r.trick > 0 ? null : n.lane < r.lane ? 'left' : 'right'; return !r.trick && (!n || n.s0 - r.s > r.v * .6) ? 'jump' : null; }
     const left = r.seg.len - r.s; if (!r.commit && left < r.v * .6 && !r.dash) return r.autoDir() < 0 ? 'left' : 'right';
     if (r.commit) { if (sim(r, [null], .9, .1) >= .9) return null; }
     const H = 1.5; let best = sim(r, [null], H, .1), act = null; if (best >= H) return null;

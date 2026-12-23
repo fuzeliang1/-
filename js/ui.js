@@ -83,6 +83,9 @@
     best: svg(32, 32, '<path d="M9 6H4c0 6 2 9 6 10M23 6h5c0 6-2 9-6 10" fill="none" stroke="#e8a02c" stroke-width="3" stroke-linecap="round"/><path d="M8 3h16v9c0 6-3 9-8 9s-8-3-8-9z" fill="#ffd257"/><path d="M14.5 20h3v5h-3z" fill="#e8a02c"/><path d="M9 25h14v4H9z" fill="#ffd257"/><path d="M12 6v6c0 2 .5 3.5 1.5 4.5" fill="none" stroke="#fff6dc" stroke-width="2.6" stroke-linecap="round"/>'),
     dark: svg(32, 32, '<path d="M21 4a12.5 12.5 0 1 0 7 17C18 23 13 13 21 4z" fill="#c9d6ff"/><circle cx="25" cy="8" r="2" fill="#fff6dc"/>'),
     rush: svg(32, 32, '<path d="m5 6 9 10-9 10M16 6l9 10-9 10" fill="none" stroke="#5fe0ff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'),
+    rails: svg(32, 32, '<path d="M2 25.500h15M15 12.500h15" stroke="#12733c" stroke-width="8" stroke-linecap="round"/><path d="M2 24.500h15M15 11.500h15" stroke="#a6e84a" stroke-width="4" stroke-linecap="round"/><path d="M6.500 21v9M13 21v9M19.500 8v9M26 8v9" stroke="#fff3dc" stroke-width="2.4" stroke-linecap="round"/><path d="M5 16C5 9 7 5.500 12 5m-3.500-3.500L12.500 5 9 9" fill="none" stroke="#8ff5e4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'),
+    caught: svg(32, 32, '<path d="M14 24c0 4-4 5-6 3M19 25c0 4 2 5 4 4M24 23c1 4 4 4 6 2" fill="none" stroke="#7a5cf0" stroke-width="3.8" stroke-linecap="round"/><circle cx="8.500" cy="14.500" r="7.500" fill="#14964a"/><circle cx="6.500" cy="6.500" r="2.800" fill="#ffc65a"/><circle cx="11" cy="6" r="2.800" fill="#ffd98a"/><path d="M8 17.500c-3 .5-4.500-3-2-4.500 2-1 3.800 1.500 2 2.600" fill="none" stroke="#f4fff2" stroke-width="1.700" stroke-linecap="round"/><circle cx="21" cy="16" r="9.500" fill="#8f74ff"/><path d="M11.700 13.500C12 7 16 3.500 21 3.500s9 3.500 9.300 10c-5-2.200-13.600-2.200-18.600 0z" fill="#fffaf0"/><g fill="#2456d8"><circle cx="17" cy="8.500" r="1.400"/><circle cx="22" cy="6.500" r="1.400"/><circle cx="26" cy="9.700" r="1.400"/></g><path d="M11.700 14.500c5-2.400 13.600-2.400 18.600 0 .3 2.200 0 3.700-.6 5.300-4.500 1.500-13 1.500-17.400 0-.6-1.600-.9-3.100-.6-5.300z" fill="#17121f"/><path d="m14.500 15.300 5 1.600c-.4 2.600-4.700 2.500-5-1.600zm13 0-5 1.600c.4 2.600 4.700 2.500 5-1.600z" fill="#fff"/><path d="M18.500 22.300c1.700 1.200 3.700.8 5-.6" fill="none" stroke="#3a1f86" stroke-width="1.700" stroke-linecap="round"/>'),
+    parries: svg(32, 32, '<path d="M24.500 14c1-3.500 3-4 4.500-3" fill="none" stroke="#ffe0a0" stroke-width="2.200" stroke-linecap="round"/><path d="m29 5 1 3 2 .5-2 1.800.3 2.700-2.300-1.500-2 1 .5-2.500-1.500-2h2.500z" fill="#ff8a1c"/><ellipse cx="15" cy="21" rx="12.500" ry="10" fill="#4a52c8"/><path d="M2.700 22.500c4 4 20.600 4 24.600 0" fill="none" stroke="#ff7a1c" stroke-width="3"/><circle cx="10.500" cy="19.500" r="3" fill="#fff"/><circle cx="19.500" cy="19.500" r="3" fill="#fff"/><circle cx="11" cy="19.800" r="1.600" fill="#12092a"/><circle cx="19" cy="19.800" r="1.600" fill="#12092a"/><ellipse cx="15" cy="11.500" rx="9" ry="4" fill="#fffaf0"/><ellipse cx="15" cy="10" rx="7.800" ry="3.600" fill="#ff4f86"/><path d="m15 .8 1.700 3.500 3.900.5-2.800 2.700.7 3.800-3.500-1.800-3.500 1.800.7-3.800-2.800-2.700 3.900-.5z" fill="#ffd257" stroke="#a65f0c" stroke-width="1"/>'),
     play: svg(24, 24, '<path d="M7 4.5v15L20 12z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>'),
   };
   Object.assign(KI, { boss: KI.bosses, fever: KI.fevers, stomp: KI.stomps, topMult: KI.mult, wins: KI.finish, stages: KI.finish, gold: KI.pearls, spring: KI.springs });
@@ -130,6 +133,16 @@
   const CAUSE = {
     J: '腳沒抬高，絆了一大跤', R: '忘了縮頭，撞個正著', X: '一頭撞上去，眼冒金星', L: '跟船底硬碰硬，船底贏了',
     gap: '一腳踩空，掉進海溝', wall: '忘了轉彎，一路衝回海裡', bump: '左搖右晃，被大浪追上',
+  };
+
+  /* 墨漬：噴在鏡頭上的一灘。a 越大越早退掉，擋在路中間的最先退，貼著邊的留到最後 */
+  const BLOT = [[50, 2, 46, .3], [4, 14, 60, .02], [97, 20, 62, .08], [1, 66, 40, .2], [100, 74, 42, .26], [29, 21, 25, .45], [72, 27, 23, .55], [47, 28, 13, .68]];   // 橫 %、直 %、大小、a
+  const blot = seed => {
+    const R = G.rng(seed), n = 13, P = Array.from({ length: n }, (_, i) => { const a = i / n * 6.283 + R() * .3, r = i % 2 ? 26 + R() * 7 : 34 + R() * 12; return [50 + Math.cos(a) * r, 50 + Math.sin(a) * r]; }), m = (a, b) => `${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2}`;
+    let d = `M${m(P[n - 1], P[0])}`, o = ''; P.forEach((p, i) => { d += `Q${p[0]} ${p[1]} ${m(p, P[(i + 1) % n])}`; });
+    for (let i = 0; i < 6; i++) { const a = R() * 6.283, r = 42 + R() * 9; o += `<circle cx="${50 + Math.cos(a) * r}" cy="${50 + Math.sin(a) * r}" r="${1.2 + R() * 3.4}"/>`; }
+    for (let i = 0; i < 3; i++) { const x = 32 + R() * 36, y = 72 + R() * 20; o += `<path d="M${x} 50V${y}" stroke="#1b0b36" stroke-width="${2.4 + R() * 2}" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="${2.6 + R() * 1.3}"/>`; }   // 往下流的
+    return svg(100, 100, `<g fill="#1b0b36">${o}<path d="${d}" stroke="#5f3aa8" stroke-width="1.3"/><path d="${d}" transform="translate(7 6.500) scale(.86)" fill="#2a1450"/></g><path d="M34 40c1-7 6-12 13-13" fill="none" stroke="#b79af0" stroke-width="3" stroke-linecap="round" opacity=".7"/><circle cx="54" cy="27.500" r="1.700" fill="#b79af0" opacity=".7"/>`);
   };
 
   const HEAT = ['#bff5ea', '#bff5ea', '#8ff5e4', '#a8f08a', '#ffe06a', '#ffb93a', '#ff9147', '#ff7469', '#ff7fc0'];   // 連擊倍率越高顏色越熱
@@ -185,6 +198,7 @@
       bind('b-resume', 'pause', () => call('resume')); bind('b-redo', 'pause', () => call('again')); bind('b-home1', 'pause', () => call('home'));
       bind('b-again', 'over', () => call('again')); bind('b-shop2', 'over', () => call('shop')); bind('b-home2', 'over', () => call(this.overAt ? 'map' : 'home'));
       bind('b-next', 'win', () => call('next')); bind('b-again2', 'win', () => call('again')); bind('b-map2', 'win', () => call('map'));
+      for (const n of ['win', 'over']) bind(n[0] + '-wish', n, () => { const w = this.want; call('shop'); if (w) this.showIn(w); });
       bind('b-close', 'shop', () => call('closeShop')); bind('b-back1', 'map', () => call('back')); bind('b-back2', 'quest', () => call('back')); bind('b-play', 'map', () => this.go()); bind('b-daily', 'map', () => call('daily'));
       this.mutes = [...document.querySelectorAll('.mute')];
       for (const b of this.mutes) b.addEventListener('click', () => { this.setMuted(!this.save.muted); call('mute', this.save.muted); call('click'); });
@@ -194,11 +208,12 @@
       for (const p of document.querySelectorAll('.si')) p.replaceWith(pic(ICON.star));
       for (const [id, i] of Object.entries({ 'b-pause': 'pause', 'b-close': 'close', 'b-back1': 'left', 'b-back2': 'close', 'b-share': 'share', 'b-again': 'redo', 'b-again2': 'redo', 'b-map2': 'map', 'b-redo': 'redo', 'b-home1': 'home' })) $(id).innerHTML = ICON[i]; $('b-resume').innerHTML = KI.play;
       for (const id of ['w-badge', 'badge', 'rec-run']) $(id).prepend(pic(KI.best)); $('gauge').prepend(pic(POW.fever));
-      $('chase').append(pic(ICON.wave, 'wave'), pic(ICON.crab, 'crab')); $('trip').append(pic(ICON.flag, 'flag'), pic(ICON.wave, 'wave'), pic(ICON.crab, 'crab')); $('hpbar').prepend(pic(OCTO()));
+      $('chase').append(pic(ICON.wave, 'wave'), pic(ICON.crab, 'crab')); $('trip').append(pic(ICON.flag, 'flag'), pic(ICON.wave, 'wave'), pic(ICON.crab, 'crab')); $('hpbar').prepend(pic(OCTO())); $('hunt').append(pic(ICON.crab, 'crab'), pic(KI.caught, 'thief'));
+      BLOT.forEach(([x, y, z, a], i) => { const e = mk('span'); e.style.cssText = `left:${x}%;top:${y}%;--z:${z};--a:${a}`; e.innerHTML = blot(i * 37 + 5); $('ink').append(e); });
       document.querySelector('#o-togo .way').append(pic(ICON.flag, 'flag'), pic(ICON.crab));
       $('letters').append(...G.WORD.map(c => mk('i', '', c)));
       this.screens = ['title', 'map', 'run', 'pause', 'win', 'over', 'shop', 'quest'].map(n => [n, $('s-' + n)]);
-      for (const t of document.querySelectorAll('[role=tab]')) t.addEventListener('click', () => { call('click'); this.tab(t); });
+      for (const t of document.querySelectorAll('[role=tab]')) t.setAttribute('aria-controls', t.dataset.tab), t.addEventListener('click', () => { call('click'); this.tab(t); });
       this.buildShop(); this.buildMap(); this.buildQuest(); this.buildTips();
       // 結算畫面點空白處：快轉到底
       for (const n of ['win', 'over']) $('s-' + n).addEventListener('click', e => { if (this.name === n && performance.now() > this.armed && !e.target.closest('button')) this.act.skip(); });
@@ -220,7 +235,7 @@
       if (was === name) return;
       if (name === 'map') this.openMap(was);
       // 從別的畫面回來時焦點回到原本的按鈕；結算晚半秒才給焦點，死前連按的空白鍵不會直接重來
-      const f = name === 'title' && { shop: 'b-shop', map: 'b-map', quest: 'b-quest' }[was] || name === 'over' && { shop: 'b-shop2', map: 'b-home2' }[was]
+      const f = name === 'title' && { shop: 'b-shop', map: 'b-map', quest: 'b-quest' }[was] || name === 'over' && { shop: 'b-shop2', map: 'b-home2' }[was] || name === 'win' && was === 'shop' && !$('w-wish').hidden && 'w-wish'
         || { title: 'b-start', pause: 'b-resume', win: 'b-next', over: 'b-again', shop: 'b-close', quest: 'b-back2' }[name];
       clearTimeout(this.focusT);
       if (f) this.focusT = setTimeout(() => { if (this.name === name) $(f).focus({ preventScroll: true, focusVisible: !!this.keys }); }, was === 'run' ? { over: 500, win: 250 }[name] || 0 : 0);
@@ -302,11 +317,36 @@
     price(btn, cost) { btn.className = 'btn' + (cost > this.save.pearls ? ' poor' : ' go'); btn.innerHTML = ICON.pearl; btn.append(num(cost)); }
     wear(btn, on) { btn.className = 'btn wear' + (on ? ' on' : ''); btn.innerHTML = on ? ICON.tick : '<i></i>'; }
 
+    /* 下一個快到手的東西：這一局剛好構到的優先，不然挑進度最滿的。gain 是這一局賺到的珍珠和星星 */
+    wish(pearls = 0, stars = 0) {
+      const v = this.save, L = [];
+      for (const [tab, src, own] of [['shells', G.SHELLS, v.owned], ['pets', G.PETS, v.pets], ['hats', G.HATS, v.hats]]) for (const [k, s] of Object.entries(src)) if (s.stars ? s.stars > v.starCount - stars : !own.includes(k)) { const have = s.stars ? v.starCount : v.pearls, n = s.stars || s.price; L.push({ tab, k, s, n, star: !!s.stars, can: have >= n, was: Math.max(0, have - (s.stars ? stars : pearls)) / n, now: Math.min(1, have / n), left: n - have }); }
+      return L.filter(w => w.can && w.was < 1).sort((a, b) => b.star - a.star || b.n - a.n)[0] || L.filter(w => !w.can).sort((a, b) => b.now - a.now)[0] || null;
+    }
+    face(w) { return w.tab === 'shells' ? this.art(w.k) : pic(svg(64, 64, (w.tab === 'pets' ? PET : HAT)[w.k])); }
+    // 結算面板旁的小牌子：圈圈補滿了就是你的，按下去直接到殼鋪那一格
+    drawWish(id, w, still) {
+      const e = $(id); this.want = w; e.hidden = !w; if (!w) return; const ring = mk('span', 'ring'), art = mk('span', 'art'); art.append(this.face(w)); ring.append(art); e.className = 'wish' + (still ? ' in' : ''); e.style.setProperty('--wish', still ? w.now : w.was);
+      e.replaceChildren(ring, w.can && w.star ? pic(ICON.tick) : w.star ? mk('b') : coin(num(w.can ? w.n : w.left))); if (w.star && !w.can) e.lastChild.append(pic(ICON.star), w.left); if (still && w.can) e.classList.add('can');
+      e.setAttribute('aria-label', w.can ? w.star ? `拿到${w.s.name}了` : `買得起${w.s.name}了，${w.n} 顆珍珠` : `再 ${w.left} 顆${w.star ? '星' : '珍珠'}就有${w.s.name}`);
+    }
+    // 演出的一步：牌子彈出來，圈圈從開局前的進度長到現在
+    wishStep(id, r) {
+      const sum = (a, k) => (a || []).reduce((n, q) => n + (k === 'm' && !q.done ? 0 : q.pearls || q.prize || 0), 0), st = r.stage;
+      this.drawWish(id, this.wish((r.pearls || 0) + (r.prize || 0) + sum(r.chests) + sum(r.missions, 'm') + sum(r.ach), st && !st.daily ? (r.stars || []).filter((b, i) => b && !(r.old || [])[i]).length : 0));
+      return [160, () => { const e = $(id), w = this.want; if (!w) return; e.classList.add('in'); requestAnimationFrame(() => e.style.setProperty('--wish', w.now)); if (w.can) { clearTimeout(this.wishT); this.wishT = setTimeout(() => { e.classList.add('can'); if (this.name === 'win' || this.name === 'over') this.sfx('unlock'); }, calm.matches ? 0 : 750); } }];
+    }
+    // 打開殼鋪的那一頁，把那張卡捲出來晃一下
+    showIn(w) {
+      if (this.name !== 'shop') return; this.tab(document.querySelector(`[data-tab=${w.tab}]`)); const c = w.tab === 'shells' ? this.cards[w.k] : this.extra[w.tab.slice(0, -1)][w.k];
+      c.li.scrollIntoView({ block: 'nearest' }); again(c.li, 'look'); clearTimeout(this.focusT); c.btn.focus({ preventScroll: true, focusVisible: !!this.keys });
+    }
+
     /* ───────── 任務與升級 ───────── */
-    // 標題畫面：每種道具做什麼
+    // 標題畫面：每種道具做什麼。一排是撿的，一排是踩的，一排是有獎的；狂潮自己一行
     buildTips() {
-      const P = Object.entries(G.POWERS).map(([k, p]) => [POW[k], p.tag]);
-      for (const [icon, text] of [...P, [POW.fever, '集滿一路撞碎'], [KI.springs, '彈上高空'], [KI.rush, '加速撞碎障礙'], [POW.ride, '騎上去飛'], [KI.words, '集滿四字送大獎'], [ICON.chest, '過關開出珍珠']]) { const li = mk('li', '', text); li.prepend(pic(icon)); $('tips').append(li); }
+      for (const [icon, text] of [[POW.magnet, '珍珠飛過來'], [POW.double, '分數兩倍'], [POW.bubble, '擋一次撞擊'], [POW.slow, '時間變慢'], [KI.springs, '彈上高空'], [KI.rush, '加速撞碎'], [POW.ride, '騎上去飛'], [KI.rails, '左右換軌'],
+        [KI.words, '集字送大獎'], [ICON.chest, '過關開珍珠'], [KI.caught, '追上搶回來'], [KI.parries, '踩下去打王'], [POW.fever, '集滿一路撞碎']]) { const li = mk('li', '', text); li.prepend(pic(icon)); $('tips').append(li); }
     }
     buildQuest() {
       this.ups = {};
@@ -337,8 +377,8 @@
 
     // 一列進度：圖示、名字（可省略）、進度條、做到多少、獎金
     quota(icon, name, have, n, prize, say, got) {
-      const li = mk('li', got ? 'got' : ''), p = mk('span', 'pic'), body = mk('div'), row = mk('div', 'way'), rail = mk('div', 'rail'); p.innerHTML = icon || ICON.star; if (got) p.append(pic(ICON.tick, 'ok'));
-      if (name) body.append(mk('strong', '', name)); rail.append(mk('i')); rail.style.setProperty('--g', Math.min(1, have / n)); if (!got) { row.append(rail, mk('b', '', `${num(have)}／${num(n)}`)); body.append(row); }
+      const li = mk('li', got ? 'got' : ''), f = n >= 1e4 ? brief : num, p = mk('span', 'pic'), body = mk('div'), row = mk('div', 'way'), rail = mk('div', 'rail'); p.innerHTML = icon || ICON.star; if (got) p.append(pic(ICON.tick, 'ok'));
+      if (name) body.append(mk('strong', '', name)); rail.append(mk('i')); rail.style.setProperty('--g', Math.min(1, have / n)); if (!got) { row.append(rail, mk('b', '', `${f(have)}／${f(n)}`)); body.append(row); }
       li.append(tell(p, say + (got ? '，已達成' : '')), body); if (!got) li.append(coin(num(prize))); return li;
     }
     // 成就：快完成的排前面，拿到的沉到最下面
@@ -428,6 +468,9 @@
       // 每日挑戰放在地圖上；過了第一關才出現
       const d = v.daily, day = d && d.stage; $('b-daily').hidden = !day || v.open < 1; if (day) { const b = $('b-daily'), z = G.ZONES[day.zone]; b.classList.toggle('done', !!d.done); b.innerHTML = KI.dailies; b.append(mk('span', '', z.name), d.done ? pic(ICON.tick) : coin('+' + day.prize)); b.setAttribute('aria-label', `每日挑戰，${z.name}，${d.done ? '今天過關了' : `過關送 ${day.prize} 顆珍珠`}`); }
       $('b-map').classList.toggle('dot', !!day && !d.done && v.open >= 1);
+      const hat = Object.entries(G.HATS).filter(([, h]) => h.stars > v.starCount).sort((a, b) => a[1].stars - b[1].stars)[0], lane = $('rec-hat'); lane.hidden = !hat;
+      if (hat) { const [k, h] = hat, from = Math.max(0, ...Object.values(G.HATS).map(q => q.stars <= v.starCount ? q.stars : 0)); lane.style.setProperty('--g', (v.starCount - from) / (h.stars - from)); if (lane.dataset.k !== k) { lane.dataset.k = k; lane.lastChild.remove(); lane.append(pic(svg(64, 64, HAT[k]))); } tell(lane, `再 ${h.stars - v.starCount} 顆星送${h.name}`); }
+      for (const n of ['win', 'over']) if (this.want && $(n[0] + '-wish').classList.contains('in')) this.drawWish(n[0] + '-wish', this.wish(), true);
       const seen = v.runs > 0 || this.starSum > 0; $('record').hidden = !seen; for (const k of document.querySelectorAll('#menu .keys')) k.hidden = seen;   // 操作說明只給第一次玩的人看
       if (up) $('next-at').textContent = up.id; else $('next-at').innerHTML = ICON.loop; $('b-start').setAttribute('aria-label', up ? `開跑 ${up.id} ${up.name}` : '開跑，無盡模式');
       const g = v.gift; $('b-gift').hidden = !g; if (g) { $('b-gift').innerHTML = ICON.gift; $('b-gift').append(`+${num(g.pearls)}`); $('b-gift').setAttribute('aria-label', `領今天的禮物，${g.pearls} 顆珍珠，連續第 ${g.day} 天`); }
@@ -451,7 +494,7 @@
     hud(h) {
       const L = this.last, set = (k, v, fn) => { if (L[k] !== v) { const old = L[k]; L[k] = v; fn(v, old); } };
       const goal = h.goal, boss = h.boss;
-      set('mode', goal ? 'stage' : boss ? 'boss' : 'endless', v => { $('s-run').dataset.mode = v; $('trip').hidden = v !== 'stage'; $('hpbar').hidden = v !== 'boss'; });
+      set('mode', goal ? 'stage' : boss ? 'boss' : 'endless', v => { $('s-run').dataset.mode = v; $('dist').hidden = v !== 'endless'; $('trip').hidden = v !== 'stage'; $('hpbar').hidden = v !== 'boss'; });
       set('score', Math.floor(h.score), v => { $('score').textContent = num(v); });
       if (!goal && !boss) set('dist', Math.floor(h.dist), v => { $('dist').textContent = num(v) + ' m'; });   // 關卡看進度條、頭目看血條就好
       set('pearls', h.pearls, v => { $('pearls').textContent = num(v); });
@@ -472,6 +515,19 @@
       set('fevered', fever > 0, v => { $('gauge').classList.toggle('on', v); });
       const g = fever > 0 ? fever : h.gauge || 0; set('gauge', Math.round(g * 60) / 60, v => { $('gauge').style.setProperty('--k', v); });
       set('nearly', fever <= 0 && g >= .8, v => { $('gauge').classList.toggle('near', v); });
+      // 墨漬：章魚王一噴就整片糊上來，左右甩會抖掉一些
+      set('ink', Math.round((h.ink || 0) * 40) / 40, (v, old) => {
+        const e = $('ink'); e.hidden = !v; e.style.setProperty('--ink', v); if (!v || calm.matches) return;
+        if (v > (old || 0) + .3) [...e.children].forEach(b => { b.style.setProperty('--r', (Math.random() * 60 - 30) + 'deg'); b.firstChild.animate([{ transform: 'scale(.1)', opacity: 0 }, { transform: 'scale(1.16)', opacity: 1, offset: .55 }, { transform: 'none' }], { duration: 260 + Math.random() * 160, delay: Math.random() * 140, fill: 'backwards', easing: 'ease-out' }); });
+        else if (old - v > .1) { this.flick = -(this.flick || 1); e.animate([{ transform: 'none' }, { transform: `translateX(${this.flick * 26}px) skewX(${this.flick * -4}deg)`, offset: .35 }, { transform: 'none' }], { duration: 240, easing: 'ease-out' }); }
+      });
+      // 追小偷：螃蟹往牠靠近，底下的線是剩下的時間
+      const T = h.thief; set('hunt', !!T, v => {
+        const e = $('hunt'); clearTimeout(this.huntT); if (v) { e.className = ''; e.hidden = false; return; } if (e.hidden) return; e.className = L.huntK > .85 && L.huntT > 0 ? 'got' : 'gone'; this.huntT = setTimeout(() => { e.hidden = true; }, 620); L.huntK = L.huntT = undefined;
+      });
+      if (T) { set('huntK', Math.round(T.k * 60) / 60, v => { $('hunt').style.setProperty('--k', v); $('hunt').classList.toggle('near', v > .72); }); set('huntT', Math.round(T.t * 100) / 100, v => { $('hunt').style.setProperty('--left', v); $('hunt').classList.toggle('late', v < .3); }); }
+      // 衝線或倒下之後不會再有新的一格，墨漬和追逐條要自己收掉（暫停時留著）
+      clearTimeout(this.idleT); if (h.ink || T) { this.idleT = setTimeout(() => { if (this.name === 'pause') return; $('ink').style.setProperty('--ink', 0); $('hunt').hidden = true; L.ink = L.hunt = undefined; }, 250); }
       // 道具剩餘時間
       const P = h.ride > 0 ? [{ type: 'ride', k: h.ride }, ...h.pows || []] : h.pows || [], box = $('pows'); set('pows', P.map(p => p.type).join(), () => {
         const old = L.powEl || {}, now = L.powEl = {};
@@ -535,7 +591,7 @@
       $('s-run').style.setProperty('--ib', el.offsetTop + el.offsetHeight + 'px'); while ($('pops').children.length > 1) $('pops').firstChild.remove();   // 提示字排到卡片下面
       el.className = 'on'; this.introT = setTimeout(() => { el.className = ''; }, 2400);
     }
-    wipe() { for (const id of ['pops', 'gains', 'bang', 'w-paper']) $(id).replaceChildren(); $('toast').className = $('bang').className = ''; clearTimeout(this.bangT); }
+    wipe() { for (const id of ['pops', 'gains', 'bang', 'w-paper']) $(id).replaceChildren(); $('toast').className = $('bang').className = ''; $('ink').hidden = $('hunt').hidden = true; clearTimeout(this.bangT); }
 
     hint(key, dirs = []) {
       const el = $('hint'), id = key + dirs; if (this.hintId === id) return; this.hintId = id;
@@ -589,7 +645,7 @@
       // 第一次打倒頭目：預告下一個地方；最後一關報總星數
       const fresh = s.boss && got[0] && !old[0];
       if (fresh || last) steps.push([120, fast => { at.className = 'new'; at.innerHTML = last ? ICON.star : next ? motif(G.ZONES[next.zone]) : ''; at.append(last ? this.starSum : next ? G.ZONES[next.zone].name : ''); if (!fast) this.sfx('unlock'); }]);
-      steps.push(...this.ach('w-ach', r, add), ...more, [120, () => panel.classList.add('ready')]);
+      steps.push(...this.ach('w-ach', r, add), this.wishStep('w-wish', r), ...more, [120, () => panel.classList.add('ready')]);
       if (last || s.id === '8-5' && fresh) { this.paper(last ? 90 : 45); if (last) steps.splice(1, 0, [0, () => this.paper(60)]); } else if (n === 3) this.paper(22);
       this.show('win'); S.play(steps);
     }
@@ -617,7 +673,7 @@
       const add = this.tally('o-stats', r, !s), more = this.bonus('o-bonus', r, add);
       $('b-home2').innerHTML = s ? ICON.map : ICON.home; $('b-home2').setAttribute('aria-label', s ? '關卡地圖' : '回標題');
       const steps = [[60, () => way.style.setProperty('--g', k)], [220, fast => { const draw = v => { $('o-score').textContent = num(v); }; if (fast) draw(r.score); else S.count(r.score, 520, draw, k => this.sfx('count', k)); }],
-        [560, () => { if (r.isBest) { $('badge').hidden = false; $('badge').className = 'badge in'; } }], ...this.ach('o-ach', r, add), ...more, [100, () => panel.classList.add('ready')]];
+        [560, () => { if (r.isBest) { $('badge').hidden = false; $('badge').className = 'badge in'; } }], ...this.ach('o-ach', r, add), this.wishStep('o-wish', r), ...more, [100, () => panel.classList.add('ready')]];
       this.show('over'); S.play(steps);
     }
   };

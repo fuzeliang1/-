@@ -125,22 +125,22 @@
     g.customProgramCacheKey = () => 'uber-land' + (low ? 'L' : '');
 
     /* 路面：原來的瓷磚曬得更亮，風把沙吹上來，蓋住一塊一塊的；車道線的地方少蓋一點 */
-    const drift = (mt, key, col, amt) => { const o = mt.onBeforeCompile; mt.onBeforeCompile = sh => { o(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+    const drift = (mt, col, amt) => { const o = mt.onBeforeCompile, uSand = { value: new T.Vector4(...col, amt) }; mt.onBeforeCompile = sh => { o(sh); sh.uniforms.uSand = uSand; sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform vec4 uSand;').replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
         { vec2 p=vWP.xz; float x=vMapUv.x, gr=texture2D(uNoise,p*1.21).b, n=texture2D(uNoise,p*.0385).r*.62+texture2D(uNoise,p*.121+.2).g*.30+gr*.08, e=smoothstep(.16,.02,min(x,1.-x));
-          float ln=min(abs(x-.35),abs(x-.65)), q=n+e*.28-.035, lk=mix(.06,1.,smoothstep(.016,.034,ln)); diffuseColor.rgb*=1.-.22*smoothstep(.60,.655,q)*lk; float k=smoothstep(.645,.675,q)*lk; diffuseColor.rgb=mix(diffuseColor.rgb, vec3(${col})*(.86+.30*gr), k*${amt}); }      // 沙的邊緣先暗一圈，看起來有厚度`); }; mt.customProgramCacheKey = () => 'uber-road' + key; return mt; };
+          float ln=min(abs(x-.35),abs(x-.65)), q=n+e*.28-.035, lk=mix(.06,1.,smoothstep(.016,.034,ln)); diffuseColor.rgb*=1.-.22*smoothstep(.60,.655,q)*lk; float k=smoothstep(.645,.675,q)*lk; diffuseColor.rgb=mix(diffuseColor.rgb, uSand.rgb*(.86+.30*gr), k*uSand.a); }      // 沙的邊緣先暗一圈，看起來有厚度`); }; mt.customProgramCacheKey = () => 'uber-road'; return mt; };
     const road = L_.w.mats.road;
-    m.road = { beach: drift(uber({ vertexColors: false, map: road.map, roughnessMap: road.roughnessMap, roughness: 1, color: '#f2ebdf', envMapIntensity: .6 }, { rim: .1, cau: 0 }), 'B', '.80,.64,.40', '.96'),
-      dusk: drift(uber({ vertexColors: false, map: plankTexture(low ? 512 : 1024), roughness: .72, color: '#ffffff', envMapIntensity: .6 }, { rim: .12, cau: 0 }), 'D', '.72,.52,.34', '.80') };
+    m.road = { beach: drift(uber({ vertexColors: false, map: road.map, roughnessMap: road.roughnessMap, roughness: 1, color: '#f2ebdf', envMapIntensity: .6 }, { rim: .1, cau: 0 }), [.80, .64, .40], .96),
+      dusk: drift(uber({ vertexColors: false, map: plankTexture(low ? 512 : 1024), roughnessMap: P.blank(), roughness: .72, color: '#ffffff', envMapIntensity: .6 }, { rim: .12, cau: 0 }), [.72, .52, .34], .80) };      // 給一格白的粗糙度貼圖，兩種路面就能共用著色器
 
     // 分開的海水兩側：跟海底的水牆同一套，但一定不透明（後面沒有深海背景）
-    const wall = m.wall = L_.w.sea.wall.clone(); Object.assign(wall.uniforms, U); wall.fragmentShader = wall.fragmentShader.replace('float a = mix(.60,.985, fr);', 'float a = 1.;');
+    const wall = m.wall = L_.w.sea.wall.clone(); Object.assign(wall.uniforms, U, { uSolid: { value: 1 } });
     m.bank = shader('varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', `varying vec3 vW; void main(){ gl_FragColor=vec4(seaCol(vW,cameraPosition,.35),1.); ${OUT} }`, { side: T.DoubleSide, defines });
     return m;
   }
 
   /* 積雲長條圖：一團團圓球堆起來，上面亮、底下暗。左右接得起來 */
   function cloudTexture(low) {
-    const w = low ? 1024 : 2048, h = w / 4, R = G.rng(41), out = new Uint8Array(w * h * 4), one = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true }); }, g = one(), a = one();
+    const w = low ? 1024 : 2048, h = w / 4, R = G.rng(41), out = new Uint16Array(w * h), one = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d', { willReadFrequently: true }); }, g = one(), a = one();
     g.fillStyle = '#888'; g.fillRect(0, 0, w, h);
     const puff = (x, y, r, k) => { for (const o of [0, -w, w]) { if (x + o + r < 0 || x + o - r > w) continue;
       let q = a.createRadialGradient(x + o, y, r * .55, x + o, y, r); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(1, 'rgba(255,255,255,0)'); a.fillStyle = q; a.beginPath(); a.arc(x + o, y, r, 0, TAU); a.fill();
@@ -152,9 +152,10 @@
     };
     for (let i = 0; i < 9; i++) cloud((i + .2 + R() * .6) * w / 9, h * (.93 - R() * .10), w * (.055 + R() * .09), h * (.13 + R() * .22));     // 海平線上一排
     for (let i = 0; i < 6; i++) cloud((i + R()) * w / 6, h * (.56 - R() * .30), w * (.04 + R() * .05), h * (.07 + R() * .08));
-    const G_ = g.getImageData(0, 0, w, h).data, A = a.getImageData(0, 0, w, h).data;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = (y * w + x) * 4, d = ((h - 1 - y) * w + x) * 4; out[d] = G_[s]; out[d + 1] = A[s + 3]; out[d + 3] = 255; }
-    const t = new T.DataTexture(out, w, h, T.RGBAFormat); t.wrapS = T.RepeatWrapping; t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; return t;
+    // 只用到兩個通道（亮度、遮罩），存成 RG：上傳和佔的顯示記憶體都少一半
+    const C32 = new Uint32Array(g.getImageData(0, 0, w, h).data.buffer), A32 = new Uint32Array(a.getImageData(0, 0, w, h).data.buffer);
+    for (let y = 0; y < h; y++) for (let x = 0, s = y * w, d = (h - 1 - y) * w; x < w; x++, s++, d++) out[d] = C32[s] & 255 | A32[s] >>> 24 << 8;
+    const t = new T.DataTexture(new Uint8Array(out.buffer), w, h, T.RGFormat); t.wrapS = T.RepeatWrapping; t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true; return t;
   }
 
   /* 碼頭的木棧板：一塊塊橫放，車道線是白漆，跟瓷磚路一樣 8 × 7.2 公尺一張 */
@@ -221,12 +222,12 @@
     const side = sd => [...edge, ...(sd === S ? sea : land)].map(x => x * sd), xs = [...side(-1), 0, ...side(1)].sort((a, b) => a - b);
     const a = first ? -60 : -24, b = L + 38, marks = new Set([a, b, -W, W, L - W, L + W]); for (const g of pits) for (const s of [g.s0 - 1.2, g.s0, g.s1, g.s1 + 1.2]) marks.add(s); for (const [, s] of pools) for (const q of [-2.8, -1.7, 0, 1.7, 2.8]) marks.add(s + q);
     const M_ = [...marks].filter(s => s >= a && s <= b).sort((p, q) => p - q), ss = []; M_.forEach((s, i) => { if (i && s - ss[ss.length - 1] < .15 && ![-W, W, L - W, L + W].includes(s) && !pits.some(g => g.s0 === s || g.s1 === s)) return; const e = M_[i + 1]; ss.push(s); if (e !== undefined) { const n = Math.ceil((e - s) / (low ? 3.2 : 2.2)); for (let j = 1; j < n; j++) ss.push(s + (e - s) * j / n); } });
-    const nx = xs.length, ns = ss.length, H = new Float32Array(nx * ns), D = new Float32Array(nx * ns), pos = [], nor = [], uv = [], aS = [], idx = [], plug = [];
+    const nx = xs.length, ns = ss.length, nn = nx * ns, H = new Float32Array(nn), D = new Float32Array(nn), pos = new Float32Array(nn * 3), nor = new Float32Array(nn * 3), uv = new Float32Array(nn * 2), aS = new Float32Array(nn * 4), idx = [], plug = [];
     for (let j = 0; j < ns; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, d = t.sd(xs[i], ss[j]); D[k] = d; H[k] = t.y(xs[i], ss[j], d); }
     for (let j = 0; j < ns; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i, x = xs[i], s = ss[j], i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(ns - 1, j + 1);
-      const gx = (H[j * nx + i1] - H[j * nx + i0]) / (xs[i1] - xs[i0]), gs = (H[j1 * nx + i] - H[j0 * nx + i]) / (ss[j1] - ss[j0]), l = Math.hypot(gx, 1, gs), hol = (H[j * nx + i1] + H[j * nx + i0] + H[j1 * nx + i] + H[j0 * nx + i]) / 4 - H[k];
-      pos.push(x, H[k], -s); nor.push(-gx / l, 1 / l, gs / l); uv.push(seg.wx(x, s) * .16, seg.wz(x, s) * .16); aS.push(t.wet(x, s, D[k]), x, s - L, clamp(1 - hol * 5, 0, 1.6));
+      const k = j * nx + i, x = xs[i], s = ss[j], i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(ns - 1, j + 1), a = H[j * nx + i1], b = H[j * nx + i0], c = H[j1 * nx + i], d = H[j0 * nx + i];
+      const gx = (a - b) / (xs[i1] - xs[i0]), gs = (c - d) / (ss[j1] - ss[j0]), l = Math.sqrt(gx * gx + 1 + gs * gs), hol = (a + b + c + d) / 4 - H[k], p = k * 3, q = k * 4;
+      pos[p] = x; pos[p + 1] = H[k]; pos[p + 2] = -s; nor[p] = -gx / l; nor[p + 1] = 1 / l; nor[p + 2] = gs / l; uv[k * 2] = seg.wx(x, s) * .16; uv[k * 2 + 1] = seg.wz(x, s) * .16; aS[q] = pools.length ? t.wet(x, s, D[k]) : D[k]; aS[q + 1] = x; aS[q + 2] = s - L; aS[q + 3] = clamp(1 - hol * 5, 0, 1.6);
     }
     for (let j = 0; j < ns - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const x = (xs[i] + xs[i + 1]) / 2, s = (ss[j] + ss[j + 1]) / 2, ax = Math.abs(x), k = j * nx + i, q = k + nx; let list = idx;
@@ -237,7 +238,7 @@
       if (first ? ax < 3.95 && s < view.s0 : Math.abs(s) < W && (x * seg.inDir > -W) || s < W && ax < W) list = plug;           // 上一段路：它拆掉之後才補上
       list.push(k, k + 1, q, q, k + 1, q + 1);
     }
-    const attr = [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aS', aS, 4]].map(([n, v, c]) => [n, new T.Float32BufferAttribute(v, c)]), make = id => { const g = new T.BufferGeometry(); for (const [n, v] of attr) g.setAttribute(n, v); g.setIndex(id); g.computeBoundingSphere(); return g; };
+    const attr = [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aS', aS, 4]].map(([n, v, c]) => [n, new T.BufferAttribute(v, c)]), make = id => { const g = new T.BufferGeometry(); for (const [n, v] of attr) g.setAttribute(n, v); g.setIndex(id); g.computeBoundingSphere(); return g; };
     view.mesh(make(idx), L_.mat.ground, { recv: true, own: true });
     if (plug.length) { const m = view.mesh(make(plug), L_.mat.ground, { recv: true, own: true }), old = t.prev; if (old) view.live.push({ tick: () => { m.visible = !w.views.has(old); } }); m.visible = !old; }
   }
@@ -285,8 +286,10 @@
     pm.dispose(); mt.dispose(); ball.geometry.dispose();
   }
 
+  // 材質可以先建好（好讓著色器提早送去編譯），沒有先建就在 init 補
+  L_.prep = w => { if (L_.w === w) return; L_.w = w; L_.mat = materials(w.opt.low); L_.mat.pals = palFriends(); };
   L_.init = w => {
-    L_.w = w; const low = w.opt.low, m = L_.mat = materials(low); L_.road = m.road; L_.sand = new T.MeshBasicMaterial({ visible: false });   // 路邊那一小條沙岸併進整片沙地，不另外畫
+    L_.prep(w); const low = w.opt.low, m = L_.mat; L_.road = m.road; L_.sand = new T.MeshBasicMaterial({ visible: false });   // 路邊那一小條沙岸併進整片沙地，不另外畫
     bakeEnv(w); L_.waveGeo = [w.wave.geometry, wideWave()];
     const add = (g, mt, order, o = {}) => { const q = new T.Mesh(g, mt); q.frustumCulled = false; q.renderOrder = order; q.visible = false; w.scene.add(q); return Object.assign(q, o); };
     L_.sky = add(new T.SphereGeometry(50, 32, 24), m.sky, -9);
@@ -508,7 +511,8 @@
      aI 是站的位置和面向，aA 是 (動作, 權重, 大小, 節拍) */
   function friends(low) {
     const f = {}, col = (a, b) => (v, n) => mix(C3(a), C3(b), n.y * .5 + .5);
-    const kind = list => { const o = { n: 0, pos: [], nor: [], col: [], pt: [], w: [] }; for (const [part, fn, w] of list) { let g = one(fn); if (g.index) g = g.toNonIndexed(); const A = g.attributes, n = A.position.count; for (let i = 0; i < n; i++) { const x = A.position.getX(i), y = A.position.getY(i), z = A.position.getZ(i); o.pos.push(x, y, z); o.nor.push(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); o.col.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); o.pt.push(part); o.w.push(typeof w === 'function' ? w(x, y, z) : w || 0); } o.n += n; } return o; };
+    const join = (...ks) => { const o = { n: 0, pos: [], nor: [], col: [], pt: [], w: [], idx: [] }; for (const k of ks) { for (const i of k.idx) o.idx.push(i + o.n); for (const q of ['pos', 'nor', 'col', 'pt', 'w']) for (const v of k[q]) o[q].push(v); o.n += k.n; } for (const q of ['pos', 'nor', 'col']) o[q] = new Float32Array(o[q]); return o; };
+    const kind = list => join(...list.map(([part, fn, w]) => { const g = one(fn), A = g.attributes, n = A.position.count, p = A.position.array; return { n, idx: g.index.array, pos: p, nor: A.normal.array, col: A.color.array, pt: new Array(n).fill(part), w: Array.from({ length: n }, (_, i) => typeof w === 'function' ? w(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]) : w || 0) }; }));
     const shade = r => [7, b => b.add(disc(r, 9), { p: [0, .035, 0], r: [-Math.PI / 2, 0, 0], c: '#a98a58' })];
     const crab = (A, B, hold) => kind([shade(.40),
       [0, b => { b.add(sph(1, 10, 6), { p: [0, .27, 0], s: [.33, .20, .25], c: col(A, B) }).add(sph(1, 8, 3), { p: [0, .20, .10], s: [.24, .12, .17], c: '#ffe6cc' }); for (const s of [-1, 1]) b.add(cyl(.022, .028, .18, 5, true), { p: [s * .11, .50, .08], c: B }).add(sph(.075, 7, 5), { p: [s * .11, .60, .08], c: '#ffffff' }).add(sph(.042, 6, 4), { p: [s * .11, .605, .135], c: '#1c1420' }); }],
@@ -524,7 +528,7 @@
     const K0 = [-2.2, 8.6, -5.5], C0 = [.43, .72, .08];
     const kite = (A, B) => { const k = kind([[4, b => { const g = new T.BufferGeometry(), p = [[0, .95, 0], [-.72, .15, -.12], [0, .15, .14], [0, .95, 0], [0, .15, .14], [.72, .15, -.12], [0, -1.05, 0], [0, .15, .14], [-.72, .15, -.12], [0, -1.05, 0], [.72, .15, -.12], [0, .15, .14]]; g.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); g.computeVertexNormals(); let i = 0; const cs = [A, A, A, B, B, B, B, B, B, A, A, A].map(C3); b.add(g, { p: K0, r: [.5, .35, 0], c: () => cs[i++ % 12] }); }, 1],
       [4, b => { const n = 9, p = []; for (let i = 0; i < n; i++) { const q = t => C0.map((c, j) => lerp(c, K0[j], t) - (j === 1 ? Math.sin(t * Math.PI) * .7 : 0)), a = q(i / n), c = q((i + 1) / n), e = .016; p.push(a[0] - e, a[1], a[2], a[0] + e, a[1], a[2], c[0] + e, c[1], c[2], a[0] - e, a[1], a[2], c[0] + e, c[1], c[2], c[0] - e, c[1], c[2]); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); b.add(g, { c: '#fff6e2' }); }, (x, y) => clamp((y - C0[1]) / (K0[1] - C0[1]), 0, 1)],
-      [5, b => { for (let i = 0; i < 7; i++) { const s = i & 1 ? B : A; for (const q of [-1, 1]) b.add(cone(.10, .20, 3), { p: [K0[0] + q * .10, K0[1] - 1.35 - i * .36, K0[2] - .5 - i * .10], r: [0, 0, q * Math.PI / 2], c: s }); } }, (x, y) => clamp((K0[1] - 1.1 - y) / 2.4, 0, 1)]]), c = f.crab[2]; return { n: k.n + c.n, pos: [...c.pos, ...k.pos], nor: [...c.nor, ...k.nor], col: [...c.col, ...k.col], pt: [...c.pt, ...k.pt], w: [...c.w, ...k.w] }; };
+      [5, b => { for (let i = 0; i < 7; i++) { const s = i & 1 ? B : A; for (const q of [-1, 1]) b.add(cone(.10, .20, 3), { p: [K0[0] + q * .10, K0[1] - 1.35 - i * .36, K0[2] - .5 - i * .10], r: [0, 0, q * Math.PI / 2], c: s }); } }, (x, y) => clamp((K0[1] - 1.1 - y) / 2.4, 0, 1)]]), c = f.crab[2]; return join(c, k); };
     f.kite = [kite('#ee3f26', '#ffc21a'), kite('#12a89d', '#fff6e2'), kite('#1c6fe0', '#ff8fb4')];
     // 噴水的小鯨魚玩具：水珠一顆顆拋上去再落下
     f.toy = kind([shade(.62), [0, b => { b.add(sph(1, 12, 7), { p: [0, .34, 0], s: [.50, .36, .62], c: v => v.y < .24 ? C3('#fff6e2') : mix(C3('#1c7fd0'), C3('#6fd0f8'), v.y * 1.3) }).add(cyl(.07, .10, .12, 7), { p: [0, .72, -.02], c: '#ffc21a' }).add(sweep([[0, .34, -.5], [0, .50, -.86], [0, .80, -.98]], t => .13 * (1 - .4 * t), 4, 6), { c: '#3aa0e0' }); for (const s of [-1, 1]) b.add(sph(1, 7, 4), { p: [s * .19, .86, -1.0], r: [0, 0, s * .5], s: [.22, .05, .13], c: '#3aa0e0' }).add(sph(.065, 6, 4), { p: [s * .30, .42, .46], c: '#ffffff' }).add(sph(.036, 5, 3), { p: [s * .315, .43, .515], c: '#1c1420' }); }],
@@ -550,9 +554,9 @@
     `varying vec3 vC; varying float vD; void main(){ gl_FragColor=vec4(mix(vC,uFogC,fogL(vD)),1.); ${OUT} }`, { side: T.DoubleSide, defines: { CALM: G.fx && G.fx.calm || matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 } });
   // 一批角色合成一張網格。list：[模型, x, y, z, 面向, 大小, 節拍]
   function troupe(list) {
-    const n = list.reduce((a, q) => a + q[0].n, 0), g = new T.BufferGeometry(), P_ = new Float32Array(n * 3), N_ = new Float32Array(n * 3), C_ = new Float32Array(n * 3), I = new Float32Array(n * 4), A = new Float32Array(n * 4); let k = 0;
-    for (const [m, x, y, z, ry, sc, ph] of list) { P_.set(m.pos, k * 3); N_.set(m.nor, k * 3); C_.set(m.col, k * 3); for (let i = 0; i < m.n; i++) { const j = (k + i) * 4; I[j] = x; I[j + 1] = y; I[j + 2] = z; I[j + 3] = ry; A[j] = m.pt[i]; A[j + 1] = m.w[i]; A[j + 2] = sc; A[j + 3] = ph; } k += m.n; }
-    for (const [name, a, c] of [['position', P_, 3], ['normal', N_, 3], ['color', C_, 3], ['aI', I, 4], ['aA', A, 4]]) g.setAttribute(name, new T.BufferAttribute(a, c)); return g;
+    const n = list.reduce((a, q) => a + q[0].n, 0), ni = list.reduce((a, q) => a + q[0].idx.length, 0), g = new T.BufferGeometry(), P_ = new Float32Array(n * 3), N_ = new Float32Array(n * 3), C_ = new Float32Array(n * 3), I = new Float32Array(n * 4), A = new Float32Array(n * 4), X_ = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let k = 0, e = 0;
+    for (const [m, x, y, z, ry, sc, ph] of list) { P_.set(m.pos, k * 3); N_.set(m.nor, k * 3); C_.set(m.col, k * 3); const { pt, w, idx } = m; for (let i = 0, j = k * 4; i < m.n; i++, j += 4) { I[j] = x; I[j + 1] = y; I[j + 2] = z; I[j + 3] = ry; A[j] = pt[i]; A[j + 1] = w[i]; A[j + 2] = sc; A[j + 3] = ph; } for (let i = 0; i < idx.length; i++) X_[e++] = idx[i] + k; k += m.n; }
+    for (const [name, a, c] of [['position', P_, 3], ['normal', N_, 3], ['color', C_, 3], ['aI', I, 4], ['aA', A, 4]]) g.setAttribute(name, new T.BufferAttribute(a, c)); g.setIndex(new T.BufferAttribute(X_, 1)); return g;
   }
   L_.cheer = (view, t, clear, R) => {
     const { seg, w } = view, F = L_.pals, { S, L } = t, dusk = G.ZONES[seg.zone].id === 'dusk', low = w.opt.low, list = [], set = dusk ? F.night : F.crab;
@@ -570,7 +574,7 @@
 
   /* ───────── 遠景：小島、帆船、海鷗、煙火 ───────── */
   L_.backdrop = (w, add) => {
-    L_.props = props(); L_.pals = friends(w.opt.low); L_.mat.pals = palFriends(); const R = G.rng(88), low = w.opt.low, b = new Build(), at = (az, r = 100) => [Math.sin(az) * r, -Math.cos(az) * r];
+    L_.props = props(); L_.pals = friends(w.opt.low); const R = G.rng(88), low = w.opt.low, b = new Build(), at = (az, r = 100) => [Math.sin(az) * r, -Math.cos(az) * r];
     const isle = (az, s, tall, palms) => { const [x, z] = at(az), m = new T.Matrix4().compose(V(x, -.4, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), -az), V(s, s, s)), rk = (v, n) => mix(mix(C3('#4a5a4e'), C3('#5f9a4a'), n.y * .9 + .2), C3('#e8d2a0'), smooth(.12, .02, v.y)), T_ = (x, y, z) => new T.Matrix4().makeTranslation(x, y, z);
       for (const [px, h, wd] of [[0, tall, 7], [5.5, tall * .55, 5], [-5, tall * .42, 4.4]]) b.add(sph(1, 14, 8), { m: m.clone().multiply(T_(px, 0, 0)).multiply(new T.Matrix4().makeScale(wd, h, 3)), warp: v => v.multiplyScalar(1 + lump(v.x * 2 + px, v.y * 2, v.z * 2) * .16), c: rk });
       for (let i = 0; i < palms; i++) { const px = -5 + i * 2.4 + R(), y = tall * .5; b.add(sweep([[0, 0, 0], [.2, 1.2, 0], [.6, 2.2, 0]], .09, 3, 3, false), { m: m.clone().multiply(T_(px, y, 1.5)), c: '#6a4a30' }); for (let k = 0; k < 6; k++) frond(b, m.clone().multiply(T_(px + .6, y + 2.2, 1.5)).multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(-.35, k * 1.05, 0, 'YXZ'))), 1.35, .6, { n: 3 }); } };
@@ -581,7 +585,7 @@
 
     // 海鷗：一小群繞著飛，翅膀由著色器拍
     const gb = one(q => { q.add(sph(1, 7, 5), { s: [.10, .10, .34], c: '#ffffff' }).add(sph(.09, 6, 4), { p: [0, .06, -.34], c: '#ffffff' }).add(cone(.035, .13, 5), { p: [0, .05, -.47], r: [-Math.PI / 2, 0, 0], c: '#ff9a2e' }); for (const s of [-1, 1]) { const p = [[0, .03, -.14], [.45, .05, -.20], [.02, .03, .12], [.45, .05, -.20], [.42, .05, .06], [.02, .03, .12], [.45, .05, -.20], [1.0, .02, .04], [.42, .05, .06]].map(([x, y, z]) => [x * s, y, z]), g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); g.computeVertexNormals(); q.add(g, { two: true, c: v => mix(C3('#f4f8fa'), C3('#5a6672'), smooth(.55, .95, Math.abs(v.x))) }); } });
-    const n = 9, fl = low ? 8 : 16, ig = new T.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) ig.setAttribute(k, gb.attributes[k]); const A = new Float32Array((n + fl) * 4); for (let i = 0; i < n; i++) A.set([R() * TAU, 13 + R() * 26, 8 + R() * 8, .8 + R() * .5], i * 4);
+    const n = 9, fl = low ? 8 : 16, ig = new T.InstancedBufferGeometry(); ig.setIndex(gb.index); for (const k of ['position', 'normal', 'color']) ig.setAttribute(k, gb.attributes[k]); const A = new Float32Array((n + fl) * 4); for (let i = 0; i < n; i++) A.set([R() * TAU, 13 + R() * 26, 8 + R() * 8, .8 + R() * .5], i * 4);
     for (let i = 0; i < fl; i++) A.set([R() * TAU, -1 - R() * 14, (R() - .5) * 2, 1 + R() * .5], (n + i) * 4);     // y 是負的：上岸時從背後飛過頭頂的那一群
     ig.setAttribute('aA', new T.InstancedBufferAttribute(A, 4)); ig.instanceCount = n + fl;
     L_.gulls = add(ig, shader(/* glsl */`uniform vec3 uFlock; attribute vec4 aA; attribute vec3 color; varying vec3 vC; varying float vD;

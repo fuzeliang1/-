@@ -26,7 +26,7 @@
       [this.dx, this.dz] = DIR[this.h];
       [this.rx, this.rz] = DIR[(this.h + 1) & 3];
       this.yaw = -this.h * Math.PI / 2;
-      this.obs = []; this.gaps = []; this.pearls = []; this.items = []; this.pads = []; this.slots = []; this.hints = [];
+      this.obs = []; this.gaps = []; this.pearls = []; this.items = []; this.pads = []; this.rails = []; this.slots = []; this.hints = [];
       this.exits = [];
     }
     // 路面座標（x 橫向、s 前進）→ 世界座標
@@ -66,6 +66,7 @@
     slider:   { k: 'X', d: 1.5, y0: 0,   y1: 2.4 },
     tentacle: { k: 'X', d: 1.6, y0: 0,   y1: 3.2 },
     tentlow:  { k: 'J', d: 1.0, y0: 0,   y1: .9 },
+    bomb:     { k: 'J', d: 1.1, y0: 0,   y1: 1.0, stomp: true, soft: .6 },      // 章魚王丟來的炸彈：踩下去會彈回去打牠。soft：高一點擦過去也算踩到
   };
   G.OB_TYPES = TYPES;
 
@@ -85,7 +86,7 @@
 
   /* 障礙排法。每格是一條車道：
      . 空　J 跳　R 滾　X 擋住　G 斷路　L 長障礙
-     P 河豚（跳過或踩扁）　M 滑過來的冰塊（等於 X）　T、t 觸手（等於 X、J）　S 彈床　B 加速水流
+     P 河豚（跳過或踩扁）　M 滑過來的冰塊（等於 X）　T、t 觸手（等於 X、J）　b 炸彈（等於 J，可踩）　S 彈床　B 加速水流
      「|」隔開前後排；前面的數字是這排要多留幾倍時間。d 是出現的最低難度，w 是常見程度。 */
   const PATTERNS = [
     // 暖身：一次一個動作
@@ -109,11 +110,12 @@
     { d: .25, w: 5, f: 'slider', r: '.M.' }, { d: .3, w: 4, f: 'slider', r: 'XM.' }, { d: .4, w: 3, f: 'slider', r: 'M.X|1.2 X.M' },
     // 章魚王的招式
     { d: 0, w: 5, f: 'boss', r: 'T.T' }, { d: 0, w: 5, f: 'boss', r: 'TT.' }, { d: 0, w: 5, f: 'boss', r: 'ttt' }, { d: .2, w: 5, f: 'boss', r: '.TT|1.3 TT.' }, { d: .3, w: 5, f: 'boss', r: 'T.T|ttt' }, { d: .4, w: 4, f: 'boss', r: 'ttt|ttt' }, { d: .5, w: 4, f: 'boss', r: 'T.T|.T.|T.T' },
+    { d: 0, w: 5, f: 'bomb', r: '.b.' }, { d: 0, w: 5, f: 'bomb', r: 'TbT' }, { d: .2, w: 4, f: 'bomb', r: 'b.b' }, { d: .25, w: 4, f: 'bomb', r: 'bTb|1.2 ttt' }, { d: .4, w: 3, f: 'bomb', r: 'Tbb|1.3 bbT' },
   ].map(p => ({ ...p, rows: p.r.split('|').map(t => {
-    const m = t.match(/^(?:([\d.]+) )?([.JRXGLPMTtSB]{3})$/);
+    const m = t.match(/^(?:([\d.]+) )?([.JRXGLPMTtbSB]{3})$/);
     return { k: +(m[1] || 1), c: m[2] };
   }) }));
-  const BLOCK = { X: 1, L: 1, M: 1, T: 1 }, act = ch => ch === 'P' || ch === 't' ? 'J' : ch === 'S' || ch === 'B' ? '.' : ch;   // 換算成基本動作
+  const BLOCK = { X: 1, L: 1, M: 1, T: 1 }, act = ch => ch === 'P' || ch === 't' || ch === 'b' ? 'J' : ch === 'S' || ch === 'B' ? '.' : ch;   // 換算成基本動作
 
   // 前後兩個動作之間至少要留幾秒，才來得及做
   const need = (a, b) => {
@@ -126,12 +128,12 @@
 
   class Track {
     constructor(seed, o = {}) {
-      this.R = G.rng(seed);
+      this.R = G.rng(seed); this.S = G.rng(seed ^ 0x51e11);                  // S：殼破之後補殼用的，跟排路分開，破不破殼後面的路都一樣
       this.count = 0;
       this.tutorial = !!o.tutorial;
       this.lastPat = null; this.stage = o.stage || null; this.got = [0, 0, 0, 0]; this.li = 0; this.dry = {}; this.noGap = -1;
       // 哪些玩法會出現：關卡自己有一張表；無盡模式全開；教學段什麼都不加
-      this.has = this.stage ? { ...this.stage.has, boss: this.stage.boss } : { spring: 1, whale: 1, power: 1, letter: 1, puffer: 1, surge: 1, chest: 1, slider: 1 };
+      this.has = this.stage ? { ...this.stage.has, boss: this.stage.boss } : { rail: 1, thief: 1, spring: 1, whale: 1, power: 1, letter: 1, puffer: 1, surge: 1, chest: 1, slider: 1 };
       this.mods = this.stage ? this.stage.mods : []; this.focus = this.stage ? this.stage.focus : [];   // focus：這一關的主角，要多出現
       if (o.letters) this.got = [...o.letters];                             // 上一局收集到一半的字接著集
       this.first = this.make({ h: 0, ox: 0, oz: 0, d0: 0, inDir: 0, turns: [],
@@ -254,7 +256,7 @@
       // 難度上來之後，太簡單的排法變少；新玩法不受影響，而且太久沒出現就提高機會
       for (const f of ['spring', 'puffer', 'surge', 'slider']) this.dry[f] = this.lastPat && this.lastPat.f === f ? 0 : (this.dry[f] || 0) + 1;
       const due = !plain && this.focus.filter(f => this.dry[f] > 4 && list.some(p => p.f === f)).sort((a, b) => this.dry[b] - this.dry[a])[0]; if (due) list = list.filter(p => p.f === due);   // 這一關的主角太久沒出現，就輪到它
-      const wt = p => p.f === 'boss' ? p.w * 2.2 : p.f ? p.w * Math.min(2.2, .25 + this.dry[p.f] * .13) * (this.focus.includes(p.f) ? 5 : 1) : p.w * (p.d < hard - .35 ? .35 : 1);
+      const wt = p => p.f === 'boss' || p.f === 'bomb' ? p.w * 2.2 : p.f ? p.w * Math.min(2.2, .25 + this.dry[p.f] * .13) * (this.focus.includes(p.f) ? 5 : 1) : p.w * (p.d < hard - .35 ? .35 : 1);
       let r = this.R() * list.reduce((a, p) => a + wt(p), 0);
       for (const p of list) if ((r -= wt(p)) <= 0) return this.lastPat = p;
       return this.lastPat = list[list.length - 1];
@@ -279,6 +281,7 @@
         } else if (ch === 'S' || ch === 'B') {
           seg.pads.push({ type: ch === 'S' ? 'spring' : 'surge', s, x: G.laneX(l), lane: l, used: 0 });
         } else if (ch === 'P') add('puffer', l, l);
+        else if (ch === 'b') add('bomb', l, l);
         else if (ch === 'T') add('tentacle', l, l, { from: l === 0 ? -1 : l === 2 ? 1 : R() < .5 ? -1 : 1 });
         else if (ch === 't') { add('tentlow', l, e, { from: R() < .5 ? -1 : 1 }); l = e; }
         else if (ch === 'M') add('slider', l, l, { from: l === 0 ? 1 : l === 2 ? -1 : R() < .5 ? -1 : 1 });
@@ -366,6 +369,25 @@
         const q = free[Q() * free.length | 0]; q.used = true; this.whaleAt = seg.id; seg.pads.push({ type: 'whale', s: q.s, x: G.laneX(q.lane), lane: q.lane, used: 0 });
       }
       if (has.chest && R() < (this.dry.chest = (this.dry.chest || 0) + .2)) { if (give('chest', 'chest')) this.dry.chest = 0; }
+      if (has.rail && !has.boss && seg.id > 0 && !seg.goal && !seg.pads.some(p => p.type === 'whale') && seg.id - (this.railAt ?? -2) > 1 && (this.focus.includes('rail') || Q() < .75)) this.layRail(seg, v, Q);
+    }
+
+    /* 滑軌：從一個空位起跳，兩到四截軌道左右交錯，重疊的地方約半秒，讓人換過去。
+       跟鯨魚一樣用另一組亂數，放在最後，原本的路線一點都不會變 */
+    layRail(seg, v, Q) {
+      const u = v * 1.15, end = seg.len - C.W - v * 1.5, lap = u * .55, one = u * 1.25;      // u：滑行的速度
+      const free = seg.slots.filter(q => !q.used && q.s > 12 && q.s + 2 + u * 1.1 + one - lap < end); if (!free.length) return;
+      const q = free[Q() * Math.min(3, free.length) | 0], parts = [{ lane: q.lane, s0: q.s + 1.5, s1: q.s + 2 + u * 1.1 }];
+      while (parts.length < 4) {
+        const a = parts[parts.length - 1], s0 = a.s1 - lap, s1 = s0 + one; if (s1 > end) break;
+        parts.push({ lane: a.lane === 1 ? Q() < .5 ? 0 : 2 : 1, s0, s1 });
+      }
+      // 滑完掉下來的地方（約 .3～.9 秒後）不要剛好是斷路：往回縮一點
+      const last = parts[parts.length - 1], hole = () => seg.gaps.some(g => g.s1 > last.s1 + v * .3 && g.s0 < last.s1 + v * .9); for (let k = 0; k < 8 && hole(); k++) last.s1 -= v * .06;
+      const rail = { s0: parts[0].s0, s1: last.s1, parts }; q.used = true; this.railAt = seg.id; seg.rails.push(rail);
+      seg.pads.push({ type: 'rail', s: q.s, x: G.laneX(q.lane), lane: q.lane, used: 0, rail });
+      const add = (s, l, big) => seg.pearls.push({ s, x: G.laneX(l), y: C.RAIL_Y + .7, got: 0, rail: 1, big });
+      parts.forEach((p, i) => { const a = i ? parts[i - 1].s1 + 1.2 : p.s0 + u * .35, b = (i < parts.length - 1 ? parts[i + 1].s0 : p.s1) - .5; if (i) add(a, p.lane, 1); for (let s = a + (i ? 2 : 0); s < b; s += 1.9) add(s, p.lane, 0); });   // 換過去的獎賞：一顆大珍珠
     }
 
     putItem(seg, slot, kind, type) {
@@ -388,8 +410,8 @@
       return Math.max(0, m - (seg.len - s));
     }
 
-    putShell(seg, slot) {
-      const type = this.pick(G.DROP_SHELLS.filter(t => t !== seg.lastShell));
+    putShell(seg, slot, R = this.R) {
+      const list = G.DROP_SHELLS.filter(t => t !== seg.lastShell), type = list[Math.min(list.length - 1, R() * list.length | 0)];
       seg.lastShell = type;
       return this.putItem(seg, slot, 'shell', type);
     }
@@ -400,7 +422,7 @@
       const go = (g, off) => {                                               // off：這段起點離螃蟹多遠
         if (g.items.some(i => i.kind === 'shell' && !i.got && off + i.s > 1 && off + i.s < v * (C.RESCUE + 3))) return;
         const slot = g.slots.find(q => !q.used && off + q.s > v * C.RESCUE);
-        if (slot) this.putShell(g, slot);
+        if (slot) this.putShell(g, slot, this.S);
         else for (const e of g.exits) if (e.seg) go(e.seg, off + g.len);
       };
       go(seg, -s);

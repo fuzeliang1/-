@@ -38,11 +38,18 @@ G.CFG = {
   // 騎鯨魚：在 RIDE_Y 公尺高的地方飛 RIDE_T 秒
   RIDE_T: 6, RIDE_Y: 5,
 
+  // 滑軌：在 RAIL_Y 公尺高的軌道上滑，左右換軌，按跳耍花招（轉一圈 TRICK_T 秒）
+  RAIL_Y: 3.5, TRICK_T: .42,
+  // 珍珠小偷：THIEF_T 秒內追上牠。跟牠同一條車道，每秒追近 THIEF_IN 公尺；不同車道就被拉開
+  THIEF_T: 12, THIEF_IN: 3.9, THIEF_OUT: 2.2,
+  // 章魚王噴的墨幾秒會退掉
+  INK_T: 3.2,
+
   // 連擊：累積到這些點數就升一級倍率（×1～×8）；幾秒沒有新動作就掉一級
   COMBO: [0, 12, 30, 55, 90, 135, 190, 260], COMBO_T: 3,
   // 狂潮：集滿就發動，持續 FEVER_T 秒，一路撞碎、珍珠自動飛來、分數兩倍
   FEVER_T: 6.5,
-  FEVER_GAIN: { pearl: .011, big: .07, near: .07, perfect: .05, stomp: .1, smash: .02, chest: .1 },
+  FEVER_GAIN: { pearl: .011, big: .07, near: .07, perfect: .05, stomp: .1, smash: .02, chest: .1, trick: .018 },
 };
 
 /* 殼＝血量＋能力 */

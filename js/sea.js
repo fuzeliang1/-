@@ -31,8 +31,9 @@
     S.WAVE = { pts: n => cv.getSpacedPoints(n), len: cv.getLength(), r0: at(4), rc: at(10) };
   }
 
-  S.make = ({ low } = {}) => {
+  S.make = ({ low, phone } = {}) => {
     const m = {};
+    if (phone && U.uNoise.value) U.uNoise.value.anisotropy = 2;      // 水牆幾乎是貼著看過去的，又一格取樣十幾次；手機螢幕小，8 倍各向異性看不出差別卻很貴
 
     /* ── 兩側水牆。aP = (沿路距離, 高度0~1, 左右, 彎曲量)，aK 是起伏量 ── */
     const WALL_SHAPE = /* glsl */`
@@ -59,7 +60,7 @@
         vec4 w = modelMatrix*vec4(p,1.); vW = w.xyz; vP = aP.xy;
         vec4 mv = viewMatrix*w; vD = -mv.z; gl_Position = projectionMatrix*mv;
       }`, /* glsl */`
-      varying vec2 vP; varying vec3 vW, vN, vT; varying float vD;
+      varying vec2 vP; varying vec3 vW, vN, vT; varying float vD; uniform float uSolid;      // uSolid 1：上岸那一段，後面沒有深海，要不透明
       float H(vec2 u){ return texture2D(uNoise, u + uTime*vec2(.010,.030)).r*.62 + texture2D(uNoise, u*2.7 + uTime*vec2(-.021,.052)).g*.38; }
       void main(){
         float s = vP.x, v = vP.y, t = uTime;
@@ -118,12 +119,12 @@
         fc = mix(fc, uTop, (1.-crest)*.22);
         col = mix(col, fc, foam*.94);
 
-        float a = mix(.60,.985, fr); a = max(a, smoothstep(.45,.86,v)*.97); a = max(a, foam);
+        float a = max(mix(.60,.985, fr), uSolid); a = max(a, smoothstep(.45,.86,v)*.97); a = max(a, foam);
         a *= smoothstep(1.03,.965, v + (n1-.5)*.11 + (bb-.5)*.05);
         col = mix(col, uFogC, fogK(vD)*.88);
         gl_FragColor = vec4(col, a);
         ${OUT}
-      }`, { transparent: true, side: T.DoubleSide, depthWrite: true, defines: low ? { LOW: 1 } : {} });
+      }`, { transparent: true, side: T.DoubleSide, depthWrite: true, uniforms: { uSolid: { value: 0 } }, defines: low ? { LOW: 1 } : {} });
 
     /* ── 水牆後面的深海背景 ── */
     m.deep = mat(/* glsl */`
