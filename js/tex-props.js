@@ -85,8 +85,9 @@
       for (let i = -2; i < 14; i++) { g.beginPath(); const x = i * W / 10; g.moveTo(x, H); g.lineTo(x + W / 20, H); g.lineTo(x + W / 20 + H * .6, 0); g.lineTo(x + H * .6, 0); g.fill(); }
       g.fillStyle = '#f7ecd2'; g.fillRect(W * .31, H * .1, W * .38, H * .8);
       g.strokeStyle = '#e4512f'; g.lineWidth = 10; g.strokeRect(W * .31, H * .1, W * .38, H * .8);
-      g.fillStyle = '#2a3b46'; g.font = `900 ${H * .5}px "Game","Chiron GoRound TC","PingFang TC","Microsoft JhengHei",sans-serif`;
-      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('請低頭', W / 2, H * .53);
+      // 三個往下的箭頭：從底下鑽過去
+      g.strokeStyle = '#2a3b46'; g.lineWidth = H * .13; g.lineCap = g.lineJoin = 'round';
+      for (const k of [-1, 0, 1]) { const x = W / 2 + k * W * .108, a = H * .15; g.beginPath(); g.moveTo(x - a, H * .4); g.lineTo(x, H * .4 + a * 1.15); g.lineTo(x + a, H * .4); g.stroke(); }
       g.fillStyle = 'rgba(60,40,20,.16)'; for (let i = 1; i < 4; i++) g.fillRect(0, i * H / 4 - 2, W, 4);
     });
   }

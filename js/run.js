@@ -26,13 +26,16 @@
       this.chain = 0; this.chainT = 0; this.mult = 1; this.topMult = 1; this.gauge = 0; this.fever = 0; this.surge = 0; this.showerLeft = 0; this.flying = false;
       this.pow = { magnet: 0, double: 0, bubble: 0, slow: 0 }; this.powMax = { ...this.pow };
       this.letters = this.track.got; this.hpBoss = this.maxBoss = this.stage ? this.stage.hp : 0; this.jumpS = -99; this.rollS = -99;
+      this.ride = 0; this.skyLeft = 0; this.pet = o.pet || null; this.petT = 6;
+      if (this.pet === 'turtle') this.pow.bubble = this.powMax.bubble = 40;
       // 給任務和星星用的統計
+      this.rides = 0;
       this.breaks = this.stomps = this.smashes = this.fevers = this.springs = this.powers = this.perfects = this.words = this.chests = 0;
       this.ghost = false; this.events = [];
       if (this.shell === 'can') this.dash = C.DASH_T;
     }
 
-    emit(t, d) { if (!this.ghost) this.events.push({ t, ...d }); }
+    emit(t, d) { if (!this.ghost) this.events.push({ ...d, t }); }
 
     // 給測試機器人用：複製一份來「想像」接下來會怎樣
     clone() {
@@ -48,6 +51,7 @@
     get baseV() { return this.track.speedAt(this.dist); }
     get mighty() { return this.fever > 0 || this.surge > 0 || this.won; }   // 一路撞碎、不怕斷路、自動轉彎
     get along() { return this.seg.d0 + this.s; }                          // 沿著路線走到第幾公尺（進度條用；dist 會因為抄內彎而短一點）
+    get comboT() { return C.COMBO_T * (this.pet === 'jelly' ? 1.6 : 1); }
     get feverMax() { return G.UPGRADES.fever.at(this.up.fever || 0) * (this.shell === 'lamp' ? 1.25 : 1); }
     get rate() { return this.mult * (this.fever > 0 ? 2 : 1) * (this.pow.double > 0 ? 2 : 1); }   // 目前分數乘幾倍
     get turnZone() { return Math.max(C.TURN_MIN, this.v * C.TURN_T) + 2; }
@@ -89,7 +93,7 @@
     }
 
     jump() {
-      if (this.dash > 0) return;
+      if (this.dash > 0 || this.ride > 0) return;
       if (this.ground || this.coyote > 0) {
         this.ground = false; this.coyote = 0; this.roll = 0; this.jumps = 1; this.jumpBuf = 0; this.jumpS = this.s;
         this.vy = G.jumpV * (this.shell === 'float' ? 1.06 : 1);
@@ -101,7 +105,7 @@
     }
 
     duck() {
-      if (this.dash > 0) return;
+      if (this.dash > 0 || this.ride > 0) return;
       if (this.ground) { this.roll = C.ROLL_T; this.rollS = this.s; this.emit('roll'); }
       else { this.vy = Math.min(this.vy, -24); this.rollBuf = .4; this.jumpBuf = 0; this.emit('slam'); }
     }
@@ -124,7 +128,7 @@
       this.bare = this.shell ? 0 : this.bare + dt;
 
       // 速度
-      const goal = this.baseV * (this.dash > 0 ? 1.6 : this.surge > 0 ? 1.38 : this.fever > 0 ? 1.15 : 1) * (this.pow.slow > 0 ? .72 : 1) * (this.shell ? 1 : 1.03) * (1 - .42 * this.stumble) * (this.won ? Math.max(0, 1 - this.wonT / 2.1) : 1);   // 過關後滑行到停
+      const goal = this.baseV * (this.ride > 0 ? 1.2 : this.dash > 0 ? 1.6 : this.surge > 0 ? 1.38 : this.fever > 0 ? 1.15 : 1) * (this.pow.slow > 0 ? .72 : 1) * (this.shell ? 1 : 1.03) * (1 - .42 * this.stumble) * (this.won ? Math.max(0, 1 - this.wonT / 2.1) : 1);   // 過關後滑行到停
       this.v += (goal - this.v) * Math.min(1, dt * (this.time < 1.5 ? 2.6 : 7));
       const ds = this.v * dt;
       const ps = this.s, px = this.x;
@@ -135,7 +139,8 @@
       const tx = G.laneX(this.lane), step = C.LANE / C.LANE_T * dt;
       this.x += clamp(tx - this.x, -step, step);
 
-      if (this.dash > 0) this.dashing(dt);
+      if (this.ride > 0) this.riding(dt);
+      else if (this.dash > 0) this.dashing(dt);
       else this.vertical(dt);
 
       this.turning();
@@ -158,6 +163,11 @@
         this.mult--; this.chain = C.COMBO[this.mult - 1]; this.chainT = this.mult > 1 ? C.COMBO_T * .6 : 0; this.emit('comboend', { mult: this.mult });
       }
       if (this.won) { this.wonT += dt; return; }
+      // 小河豚：每隔十秒撞碎同一條車道上最近的障礙
+      if (this.pet === 'puffy' && !this.ghost && (this.petT -= dt) <= 0 && this.ride <= 0) {
+        const o = this.seg.obs.filter(o => !o.gone && this.lane >= o.a && this.lane <= o.b && o.s0 > this.s + 2 && o.s0 < this.s + this.v * 1.1).sort((a, b) => a.s0 - b.s0)[0];
+        if (o) { this.petT = 10; this.smash(o, 'pet'); this.smashes++; this.reward('smash', 2, 15); this.emit('petpop', { o }); }
+      }
       for (const k of ['fever', 'surge']) if (this[k] > 0) {
         this[k] -= dt; if (this[k] > 0) continue;
         // 底下是斷路，或快到轉角：多撐一下再結束
@@ -169,17 +179,21 @@
     // 做了值得獎勵的事：加連擊、加狂潮、加分
     reward(kind, pts, score) {
       if (this.ghost) return;
-      this.score += score * this.rate; this.chain += pts; this.chainT = C.COMBO_T;
+      this.score += score * this.rate; this.chain += pts; this.chainT = this.comboT;
       let m = this.mult; while (m < C.COMBO.length && this.chain >= C.COMBO[m]) m++;
       if (m > this.mult) { this.mult = m; this.topMult = Math.max(this.topMult, m); this.emit('combo', { mult: m }); }
       if (this.fever <= 0 && !this.won) {
-        this.gauge = Math.min(1, this.gauge + (C.FEVER_GAIN[kind] || 0) * (this.shell === 'lamp' ? 1.6 : 1));
+        this.gauge = Math.min(1, this.gauge + (C.FEVER_GAIN[kind] || 0) * (this.shell === 'lamp' ? 1.6 : 1) * (this.pet === 'ray' ? 1.3 : 1));
         if (this.gauge >= 1 && this.dash <= 0) this.startFever();
       }
     }
+    startRide() {
+      this.ride = C.RIDE_T; this.dash = 0; this.rides++; this.flying = false; this.roll = this.rollBuf = this.jumpBuf = this.coyote = 0; this.stumble = 0; this.danger = 0;
+      this.skyLeft = this.track.sky(this.seg, this.s + 9, this.v * C.RIDE_T * 1.12); this.reward('perfect', 6, 50); this.emit('ride', { dur: this.ride });
+    }
     startFever() {
       this.gauge = 0; this.fever = this.feverMax; this.fevers++; this.danger = 0; this.stumble = 0;
-      this.showerLeft = this.track.shower(this.seg, this.s + 10, this.v * this.fever * 1.15); this.emit('fever', { t: this.fever });
+      this.showerLeft = this.track.shower(this.seg, this.s + 10, this.v * this.fever * 1.15); this.emit('fever', { dur: this.fever });
     }
     // 震波：把前後一段路的障礙都震碎
     quake(lo, hi, lane) {
@@ -189,16 +203,20 @@
       this.emit('quake', { n, wide: lane == null });
     }
     pads(ps) {
-      if (this.dash > 0 || this.y > .5) return;
+      if (this.dash > 0 || this.ride > 0 || this.y > .5) return;
       for (const p of this.seg.pads) {
         if (p.used || this.s < p.s - .5 || ps > p.s + .9 || Math.abs(this.x - p.x) > 1.15) continue;
         p.used = 1; this.stumble = 0;
+        if (p.type === 'whale') { this.startRide(); return; }
         if (p.type === 'spring') { this.ground = false; this.flying = true; this.roll = this.rollBuf = this.jumpBuf = this.coyote = 0; this.jumps = 1; this.vy = G.jumpV * C.SPRING_K; this.springs++; this.reward('perfect', 4, 20); this.emit('spring', { p }); }
         else { this.surge = C.SURGE_T; this.reward('perfect', 4, 20); this.emit('surge', { p }); }
       }
     }
     win(why) {
-      this.won = true; this.fever = this.surge = 0; this.dash = 0; this.danger = 0; this.flying = false; this.commit = null;
+      this.won = true; this.fever = this.surge = this.ride = 0; this.dash = 0; this.danger = 0; this.flying = false; this.commit = null;
+      // 滑行到停下來、再到回頭鏡頭的這一段清空，跳舞時才不會被道具或障礙擋住
+      const clear = (g, a, b) => { for (const q of g.items) if (q.s > a && q.s < b) q.got = 1; for (const q of g.pads) if (q.s > a && q.s < b) q.used = q.off = 1; for (const o of g.obs) if (!o.gone && o.s1 > a && o.s0 < b) this.smash(o, 'quake'); }, far = this.s + this.v * 1.15 + 14;
+      clear(this.seg, this.s - 4, far); for (const e of this.seg.exits) if (e.seg) clear(e.seg, -9, far - this.seg.len);
       this.track.shower(this.seg, this.s + 6, 70); this.emit('win', { why });
     }
     shootBoss() {
@@ -243,6 +261,14 @@
       }
     }
 
+    // 騎在鯨魚背上：只管左右，轉彎自動。快到轉角或斷路先不放下來
+    riding(dt) {
+      this.roll = 0; this.ground = false; this.jumps = 1; this.vy = 0; this.y += (C.RIDE_Y - this.y) * Math.min(1, dt * 4.5);
+      if ((this.ride -= dt) > 0) return;
+      if (this.busy() || this.seg.gaps.some(g => this.s > g.s0 - this.v && this.s < g.s1 + 1)) { this.ride = .05; return; }
+      this.ride = 0; this.flying = true; this.inv = Math.max(this.inv, 1); this.emit('rideend');
+    }
+
     dashing(dt) {
       this.roll = 0; this.ground = false; this.jumps = 1;
       this.y += (1.15 - this.y) * Math.min(1, dt * 8); this.vy = 0;
@@ -259,7 +285,7 @@
     }
 
     turning() {
-      if (!this.commit && (this.dash > 0 || this.mighty) && this.seg.len - this.s < this.v * .4 + 3) this.commitTurn(this.autoDir());
+      if (!this.commit && (this.dash > 0 || this.ride > 0 || this.mighty) && this.seg.len - this.s < this.v * .4 + 3) this.commitTurn(this.autoDir());
       const c = this.commit, seg = this.seg;
       if (c && this.s >= c.pivot) { this.pivot(c.dir, c.s < c.pivot ? c.pivot : this.s); return; }
       if (!c && this.s > seg.len + C.W - 1.1) {
@@ -281,6 +307,7 @@
       this.commit = null; this.laneClock = 9; this.hitSet.clear();
       if (!this.ghost) this.track.grow(b, b.exits.length > 1 ? 1 : 2);
       if (!this.ghost && this.fever > 0 && this.showerLeft > 0) this.showerLeft = this.track.shower(b, this.s + 8, this.showerLeft);
+      if (!this.ghost && this.ride > 0 && this.skyLeft > 0) this.skyLeft = this.track.sky(b, this.s + 4, this.skyLeft);
       this.jumpS = this.rollS = -99;
       this.emit('turn', { dir, from: a, to: b });
       if (b.zone !== this.zone || b.lap !== this.lap) { this.zone = b.zone; this.lap = b.lap; this.emit('zone', { zone: b.zone, lap: b.lap }); }
@@ -343,6 +370,7 @@
     }
 
     hit(why, o) {
+      if (this.ride > 0) return;
       if (this.dash > 0 || this.mighty) { if (o) { this.smash(o, 'dash'); if (!this.ghost) { this.smashes++; this.reward('smash', 2, 15); } } return; }
       if (this.inv > 0) { if (o) this.hitSet.add(o); return; }
       this.smash(o, 'hit');
@@ -369,6 +397,7 @@
         if (p.got) continue;
         const d = p.s - s;
         if (d > 14 || d < -1.5) continue;
+        if (!p.pull && this.pet === 'seahorse' && d < 3 && d > -1 && Math.abs(p.y - this.y - .6) < 2) p.pull = .001;
         if (!p.pull && pull && d < far && d > -1) p.pull = .001;
         if (p.pull) {
           p.pull += dt;

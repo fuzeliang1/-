@@ -95,7 +95,8 @@
   // 狂潮：踩四拍的大鼓、反拍開鈸、八度跳的低音，主旋律上面疊一層高八度的鐘。頭目戰：低音一直往下一個根音的半音下方逼近。gain 把加層之後的響度拉回來
   const HOT = { gain: .92, kick: 'X...X...X...X...', clap: '....X.......X..x', open: '..X...X...X...X.', bass: [[0, 0], [2, 12], [4, 0], [6, 12], [8, 0], [10, 12], [12, 0], [14, 12]], twin: ['bell', 12, .55], spark: 1, drive: 1 };
   const FOE = { gain: .88, swing: 0, kick: 'X..X..X.X..X..X.', clap: '....X.......X..x', tom: '..x..x.x..x..xXX', tek: 'x.xxx.xxx.xxx.xx', bass: [[0, 0], [2, 0], [3, 0], [6, -1], [8, 0], [10, 0], [11, 0], [14]], stab: [0, 3, 6], drive: 1 };
-  const MIX = {}, arrange = (z, foe, hot) => foe || hot ? MIX[z * 4 + foe * 2 + hot] ??= { ...KIT[z], ...foe && FOE, ...hot && HOT, vol: KIT[z].vol * (hot ? HOT.gain : FOE.gain) } : KIT[z];
+  const LIFT = { 2: .9, 3: 1.06, 5: 1.12 };                                                       // 加層之後有幾區特別響或特別悶，量過再補
+  const MIX = {}, arrange = (z, foe, hot) => foe || hot ? MIX[z * 4 + foe * 2 + hot] ??= { ...KIT[z], ...foe && FOE, ...hot && HOT, vol: KIT[z].vol * (hot ? HOT.gain : FOE.gain) * (LIFT[z] || 1) } : KIT[z];
   const CALM = { title: { vol: 1, swing: .04 }, over: { vol: 1, swing: 0, echo: .45 }, win: { vol: .7, swing: .1 } };
   const LOUD = { mar: 1, lute: 1, bell: .62, reed: .55, ice: .62, syn: .75 }, ARP = [0, 1, 2, 3, 2, 1, 2, 3];
   const FILL = [0, 0, 0, 0, 0, 0, 0, 0, .5, 0, .6, .5, .75, .6, .9, 1];
@@ -356,7 +357,8 @@
       if (gap < every) return;                                                                      // 同一瞬間重複的合成一個
       // 狂潮時一秒會撞碎十幾個東西：全部收小一點點，越密的再越小聲；同時在響的太多，就先省掉可以重複的那幾種
       const n = this.crowd[name] = 1 + (this.crowd[name] || 0) * exp(-gap / .3); this.ends = this.ends.filter(e => e > t); if (room < 99 && this.ends.length > 48) return;
-      this.last[name] = t; this.o = this.gain(vol * min(1, Math.sqrt(room / n)) * (this.hot ? .82 : 1), this.sfx); make(this, t, gap, arg);
+      this.last[name] = t; this.o = this.gain(vol * min(1, Math.sqrt(room / n)) * (this.hot ? .82 : 1), this.sfx); 
+      try { make(this, t, gap, arg); } catch (e) { console.warn('音效略過', name, arg, e.message); }     // 少一聲沒關係，不能讓整個遊戲停住
     }
   }
 
@@ -466,6 +468,18 @@
       a.knock('wood', T, .5, .7); a.knock('crash', T, .25 + rich * .1, 1.15); a.riff('mar', 'F4 C5 F5 A5', T, .012, .28); a.riff('bell', 'A5 C6 F6', T, .03, .24); a.glitter(T + .1, 7 + rich * 6, .055, .16 + rich * .02); if (rich > 1) { a.tone(T, 130, { to: 44, dur: .4, vol: .5 }); a.riff('bell', 'F6 A6 C7', T + .3, .09, .16); }
     }],
     mission: [0.62, (a, t) => { a.knock('wood', t, .4, 1.1); a.riff('mar', 'C5 F5 A5', t, .07, .36, .4); a.ring('bell', 'C6', t + .21, .3); a.knock('ding', t + .21, .05, 1); }],
+    // 成就：比任務隆重，像頒獎，四個音走上去停在一個大和弦
+    ach: [0.6, (a, t) => { a.duck(.45, .9, .5); a.wet(.18); a.knock('tom', t, .3, 1.2); a.riff('mar', 'C5 F5 A5 C6', t, .085, .34, .3); a.riff('lute', 'C4 F4 A4 C5', t, .085, .26, .3); const T = t + .34; a.knock('kick', T, .4, 1); a.knock('crash', T, .26, 1.1); a.riff('mar', 'F4 A4 C5 F5', T, 0, .22); a.riff('bell', 'A5 C6 F6', T, .02, .22); a.glitter(T + .14, 8, .06, .14); a.knock('ding', T, .06, 1); }],
+    // 騎鯨魚：牠先長長叫一聲，水聲把螃蟹頂上天，琶音一路爬到最高點
+    ride: [0.74, (a, t) => {
+      a.duck(.35, 1.2, .7); a.wet(.2); for (const [h, v] of [[1, .3], [2, .22], [3, .1]]) a.tone(t, 146.8 * a.tune * h, { to: 293.7 * a.tune * h, bend: .6, dur: 1.5, vol: v, at: .12, rev: .5 });
+      a.tone(t, 120, { to: 42, dur: .4, vol: .6 }); a.hiss(t, { f: 360, to: 3600, q: .4, dur: .85, vol: .75, at: .3 }); a.hiss(t + .5, { type: 'lowpass', f: 2600, to: 500, dur: .9, vol: .3, at: .05 });
+      a.riff('syn', 'D4 A4 D5 F5 A5 D6', t + .12, .085, .22, .5); a.riff('bell', 'D6 F6 A6', t + .63, .03, .2); a.knock('crash', t + .63, .35, .95); a.glitter(t + .8, 8, .065, .12);
+    }],
+    // 跳下來：咻地往下滑，著地的那一聲交給震波
+    rideend: [0.72, (a, t) => { a.riff('syn', 'D6 A5 F5 D5 A4', t, .07, .24, .2); a.tone(t, 587.3 * a.tune, { to: 146.8 * a.tune, bend: .5, dur: .55, vol: .22, type: 'triangle', at: .02 }); a.hiss(t, { f: 3600, to: 600, q: .6, dur: .55, vol: .38, at: .08 }); }],
+    // 小河豚幫忙：小小一聲「啵」
+    petpop: [0.85, (a, t) => { a.tone(t, 330, { to: 1050, bend: .05, dur: .085, vol: .42 }); a.hiss(t + .03, { f: 2600, q: 1.2, dur: .045, vol: .35 }); a.ring('mar', 'D6', t + .045, .22, .15); }],
     // 結算數字在跳：很輕的一下，數字越接近終點音越高
     count: [0.75, (a, t, gap, k) => a.knock('tek', t, .3, 1.7 + min(1, max(0, +k || 0)) * .7), .045, 3],
     unlock: [0.64, (a, t) => { a.duck(.6, .8); a.wet(.15); a.knock('wood', t, .5, .7); a.knock('tek', t + .08, .5, 1); a.riff('ice', 'D5 A5 D6 F6 A6', t + .14, .065, .26); a.riff('syn', 'D4 A4 F5', t + .14, 0, .16, 1); a.hiss(t + .1, { f: 1400, to: 6500, dur: .5, vol: .16, at: .3 }); a.knock('ding', t + .4, .06, 1); }],

@@ -11,7 +11,7 @@
   const isLand = z => !!G.ZONES[z].land, SEA = -.8;                                   // 海平面比路低一點，路才像架在沙灘上
 
   // 只有岸上用的變數：uLand 0→1 是上岸的程度，uDusk 是夕陽的程度，uSunV 是天上看得到的太陽（打光的角度另外算，影子才不會太長）
-  const X = L_.uniforms = { uLand: { value: 0 }, uDusk: { value: 0 }, uSunV: { value: V(.32, .5, -.8).normalize() }, uPx: { value: 800 } };
+  const X = L_.uniforms = { uLand: { value: 0 }, uDusk: { value: 0 }, uSunV: { value: V(.32, .5, -.8).normalize() }, uPx: { value: 800 }, uParty: { value: 0 }, uFlock: { value: V(0, -1, 9) } };   // uParty：狂潮、騎鯨魚、過關時煙火放得更多；uFlock：上岸那一刻飛過頭頂的海鷗（前進方向 x、z，進度）
   const SUN = { sea: V(.32, .86, .4).normalize(), beach: V(-.42, .84, -.34).normalize(), dusk: V(.36, .46, -.81).normalize() }, VIS = { beach: V(-.42, .46, -.78).normalize(), dusk: V(.30, .105, -.95).normalize() };
 
   /* ───────── 著色器 ───────── */
@@ -309,6 +309,7 @@
     L_.force = on; if (!on) { if (L_.tmp) { w.scene.remove(L_.tmp); L_.tmp = null; } L_.seen = null; return; }
     const g = L_.tmp = new T.Group(), q = new T.PlaneGeometry(4, 4).rotateX(-Math.PI / 2), n = q.attributes.position.count; q.setAttribute('aS', new T.Float32BufferAttribute(Array.from({ length: n * 4 }, (_, i) => i % 4 === 0 ? i - 8 : 9), 4));
     for (const m of [L_.mat.ground, L_.road.beach, L_.road.dusk, L_.mat.bank]) { const o = new T.Mesh(q, m); o.receiveShadow = true; o.position.set(0, 1, -20); g.add(o); }
+    const pal = new T.Mesh(troupe([[L_.pals.crab[0], 0, 0, -18, 0, 1, .5]]), L_.mat.pals); pal.frustumCulled = false; g.add(pal);
     g.add(new T.Mesh(G.sea.wallGeo(1, 0, 8, 0, false, false, false), L_.mat.wall)); w.scene.add(g);
   };
 
@@ -325,7 +326,7 @@
   const cane = (b, y, L, o = {}) => { const r = o.r || .1; for (let k = 0; k < 4; k++) b.add(new T.CylinderGeometry(r, r, L, 3, Math.ceil(L * 3.4), true, k * TAU / 4, TAU / 4), { p: [0, y, o.z || 0], r: [0, 0, Math.PI / 2], c: k % 2 ? CREAM : RED, glow: .4, gloss: .3, warp: v => { const a = v.y * 2.6, x = v.x * Math.cos(a) - v.z * Math.sin(a); v.z = v.x * Math.sin(a) + v.z * Math.cos(a); v.x = x; } }); for (const s of [-1, 1]) b.add(sph(r * 1.35, 10, 7), { p: [s * L / 2, y, o.z || 0], c: RED, gloss: .4 }); };
   const cloth = (b, p, w, h, c, o = {}) => { const g = new T.PlaneGeometry(w, h, o.nx || 1, 2), A = g.attributes.position; if (o.point) for (let i = 0; i < A.count; i++) A.setX(i, A.getX(i) * (.5 + A.getY(i) / h)); g.translate(0, -h / 2, 0); b.add(g, { p, r: o.r, c, two: true, glow: o.glow ?? .15, sway: v => -v.y * (o.sway ?? .07) }); };
   // 紙燈籠
-  const lantern = (b, p, s = 1, c = '#ff5a2a', n = 9) => { const a = C3(c), h = C3('#ffe2a0'); b.add(sph(.34 * s, n, 6), { p, s: [1, .84, 1], c: v => mix(h, a, Math.abs(v.y) / s * 3 + .1), glow: 1.7 }); for (const q of [1, -1]) b.add(cyl(.14 * s, .14 * s, .09 * s, 7), { p: [p[0], p[1] + q * .29 * s, p[2]], c: '#4a2412' }); b.add(cyl(.012, .012, .3 * s, 3, true), { p: [p[0], p[1] + .46 * s, p[2]], c: '#4a2412' }); };
+  const lantern = (b, p, s = 1, c = '#ff5a2a', n = 9) => { const a = C3(c), h = C3('#ffe2a0'); b.add(sph(.34 * s, n, n > 8 ? 6 : 4), { p, s: [1, .84, 1], c: v => mix(h, a, Math.abs(v.y) / s * 3 + .1), glow: 1.7 }); for (const q of [1, -1]) b.add(cyl(.14 * s, .14 * s, .09 * s, n > 8 ? 7 : 5, n < 9), { p: [p[0], p[1] + q * .29 * s, p[2]], c: '#4a2412' }); b.add(cyl(.012, .012, .3 * s, 3, true), { p: [p[0], p[1] + .46 * s, p[2]], c: '#4a2412' }); };
   // 分色的圓面：沙灘傘、沙灘球、遮陽棚都是一瓣一瓣的
   const wedge = (n, cs) => (v, nn, uv) => cs[(uv[0] * n | 0) % cs.length];
   // 傘面：外緣一瓣瓣垂下來。加在 b 上，o 給位置和角度
@@ -411,7 +412,7 @@
   const dcMore = M.decorMore; M.decorMore = () => {
     const d = dcMore ? dcMore() : {}, R = G.rng(515);
     // 海燕麥草：細長的葉，頂上一串穗
-    d.oats = one(b => { for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .08 + .05 * (i % 4), h = .55 + R() * .55; b.add(blade(h, .075, a, 3), { p: [Math.cos(a) * r, -.03, Math.sin(a) * r], c: ['#6f8f3a', '#d8dc8a'], sway: v => v.y * .10, two: true }); } for (let i = 0; i < 3; i++) { const a = i * 2.1 + .5, h = 1.0 + R() * .4; b.add(sweep([[0, 0, 0], [Math.cos(a) * .10, h * .6, Math.sin(a) * .10], [Math.cos(a) * .34, h, Math.sin(a) * .34]], .012, 3, 3, false), { c: '#c9b45e', sway: v => v.y * .10 }).add(sph(1, 5, 4), { p: [Math.cos(a) * .36, h - .06, Math.sin(a) * .36], r: [Math.sin(a) * .7, 0, -Math.cos(a) * .7], s: [.05, .17, .05], c: ['#b88a3a', '#f2d68a'], sway: h * .10 }); } });
+    d.oats = one(b => { for (let i = 0; i < 8; i++) { const a = i * 2.4, r = .08 + .05 * (i % 4), h = .55 + R() * .55; b.add(blade(h, .085, a, 2), { p: [Math.cos(a) * r, -.03, Math.sin(a) * r], c: ['#6f8f3a', '#d8dc8a'], sway: v => v.y * .10, two: true }); } for (let i = 0; i < 3; i++) { const a = i * 2.1 + .5, h = 1.0 + R() * .4; b.add(sweep([[0, 0, 0], [Math.cos(a) * .10, h * .6, Math.sin(a) * .10], [Math.cos(a) * .34, h, Math.sin(a) * .34]], .013, 2, 3, false), { c: '#c9b45e', sway: v => v.y * .10 }).add(sph(1, 4, 3), { p: [Math.cos(a) * .36, h - .06, Math.sin(a) * .36], r: [Math.sin(a) * .7, 0, -Math.cos(a) * .7], s: [.05, .17, .05], c: ['#b88a3a', '#f2d68a'], sway: h * .10 }); } });
     // 扇貝與螺：放大成看得清楚的紀念品
     d.shells = one(b => {
       const fan = (p, r, s, A, B) => { const g = new T.PlaneGeometry(1, 1, 8, 2), Q = g.attributes.position; for (let i = 0; i < Q.count; i++) { const u = Q.getX(i) * 2, t = .5 + Q.getY(i), a = u * 1.25, rr = t * (1 - .10 * u * u), k = Math.round((u + 1) * 4) & 1; Q.setXYZ(i, Math.sin(a) * rr, Math.sin(t * Math.PI * .8) * .30 + k * .055 * t, -Math.cos(a) * rr); } g.computeVertexNormals(); const a = C3(A), c = C3(B); b.add(g, { p, r, s, two: true, face: true, gloss: .3, c: (v, n, uv) => mix(a, c, ((uv[0] * 8 | 0) & 1 ? .25 : .75) * (.4 + uv[1] * .6)) }); };
@@ -427,8 +428,8 @@
     d.drift = one(b => { const w = v => mix(C3('#7d6a58'), C3('#e2d2b8'), .5 + .5 * lump(v.x * 4, v.y * 9, v.z * 9)); b.add(sweep([[-.85, .10, .10], [-.3, .17, -.05], [.3, .14, .06], [.9, .30, -.12]], t => .115 * (1 - .45 * t), 9, 7, 'tip'), { c: w }).add(sweep([[.05, .16, 0], [.22, .42, .12], [.20, .66, .26]], t => .055 * (1 - .6 * t), 4, 5, 'tip'), { c: w }).add(sweep([[-.35, .16, -.02], [-.55, .34, -.20]], t => .045 * (1 - .6 * t), 2, 5, 'tip'), { c: w }); });
     /* 碼頭區：木樁、漁網、立燈 */
     d.pile = one(b => { for (const [x, z, h] of [[-.18, 0, 1.05], [.20, .10, .78], [.04, -.24, .62]]) b.add(cyl(.145, .16, h, 7, true), { p: [x, h / 2 - .06, z], c: ['#3f2314', '#a8703c'] }).add(disc(.15, 7), { p: [x, h - .06, z], r: [-Math.PI / 2, 0, 0], c: '#e8d9b8' }); for (const y of [.54, .66]) b.add(tor(.175, .045, 4, 8), { p: [-.18, y, 0], r: [Math.PI / 2 + .08, 0, 0], c: '#e8c27a' }); b.add(sweep([[-.05, .58, .14], [.05, .30, .34], [.30, .05, .42], [.52, .05, .22]], .034, 4, 4, false), { c: '#e8c27a' }); });
-    d.net = one(b => { b.add(dome(1, 12, 4), { s: [.62, .38, .50], warp: v => v.multiplyScalar(1 + lump(v.x * 5, v.y * 5, v.z * 5) * .16), c: v => Math.abs(Math.sin(v.x * 26 + v.y * 9)) < .35 || Math.abs(Math.sin(v.z * 26 - v.y * 9)) < .35 ? C3('#7fd0c0') : C3('#0f5a5c') }); for (let i = 0; i < 7; i++) { const a = i * .95; b.add(sph(.10, 6, 4), { p: [Math.cos(a) * .50, .17 + (i % 3) * .06, Math.sin(a) * .42], c: ['#ffc21a', '#ee3f26', '#fff6e2'][i % 3], gloss: .5, glow: .15 }); } });
-    d.stand = one(b => { b.add(cyl(.05, .07, 1.25, 7), { p: [0, .60, 0], c: plank }).add(box(.52, .05, .05), { p: [.16, 1.20, 0], c: '#5a2f14' }); lantern(b, [.36, .90, 0], .92, '#ff6a24', 10); mound(b, .28, .10, .28, [0, 0, 0], ['#8a5a30', '#d8a262'], 8); });
+    d.net = one(b => { b.add(dome(1, 12, 4), { s: [.62, .38, .50], warp: v => v.multiplyScalar(1 + lump(v.x * 5, v.y * 5, v.z * 5) * .16), c: v => Math.abs(Math.sin(v.x * 26 + v.y * 9)) < .35 || Math.abs(Math.sin(v.z * 26 - v.y * 9)) < .35 ? C3('#7fd0c0') : C3('#0f5a5c') }); for (let i = 0; i < 6; i++) { const a = i * 1.1; b.add(sph(.105, 6, 3), { p: [Math.cos(a) * .50, .17 + (i % 3) * .06, Math.sin(a) * .42], c: ['#ffc21a', '#ee3f26', '#fff6e2'][i % 3], gloss: .5, glow: .15 }); } });
+    d.stand = one(b => { b.add(cyl(.05, .07, 1.25, 7), { p: [0, .60, 0], c: plank }).add(box(.52, .05, .05), { p: [.16, 1.20, 0], c: '#5a2f14' }); lantern(b, [.36, .90, 0], .92, '#ff6a24', 8); mound(b, .28, .10, .28, [0, 0, 0], ['#8a5a30', '#d8a262'], 8); });
 
     /* 頭頂的大型佈景：路面上方 8 公尺以下都是空的 */
     d.palmgate = one(b => { // 兩棵椰子樹彎過來搭成一道拱門
@@ -452,7 +453,7 @@
   const NO = { fish: [], beasts: [] };
   G.DECOR_MORE = Object.assign(G.DECOR_MORE || {}, {
     beach: { ...NO, side: [['oats', 5, .8, 1.35], ['shells', 2.8, .8, 1.25], ['star', 1.7, .8, 1.2], ['drift', 1.2, .8, 1.15], ['castlet', 1.2, .85, 1.15], ['ball', 1, .85, 1.1], ['ring', .9, .85, 1.1], ['surf', .9, .9, 1.1]], over: ['palmgate', 'pennants', 'palmgate'], n: .5 },
-    dusk: { ...NO, side: [['oats', 4, .8, 1.3], ['stand', 2.4, .95, 1.2], ['pile', 2.2, .85, 1.2], ['net', 1.8, .85, 1.15], ['shells', 1.4, .8, 1.2], ['barrel', .9, .8, 1.1], ['drift', .8, .8, 1.1], ['star', .8, .8, 1.1]], over: ['lightweb', 'lightgate', 'lightweb'], n: .5 },
+    dusk: { ...NO, side: [['oats', 4, .8, 1.3], ['stand', 2.4, .95, 1.2], ['pile', 2.2, .85, 1.2], ['net', 1.8, .85, 1.15], ['shells', 2.2, .8, 1.2]], over: ['lightweb', 'lightgate', 'lightweb'], n: .5 },
   });
 
   /* ───────── 中景：路外面 7～40 公尺 ───────── */
@@ -470,7 +471,7 @@
     // 小攤子：條紋棚、檯面、一排小燈籠
     g.stall = [['#ee3f26', '#fff6e2'], ['#1c6fa8', '#fff6e2'], ['#ffb81a', '#c8341c']].map((cs, k) => one(b => {
       b.add(box(2.7, .86, 1.0), { p: [0, .43, .25], c: ['#5a2f14', '#a8652f'] }).add(box(2.9, .09, 1.2), { p: [0, .90, .25], c: '#e0aa66' }).add(box(2.6, 1.5, .08), { p: [0, 1.65, -1.0], c: ['#6a3418', '#c98345'], glow: .25 }); for (const x of [-1.32, 1.32]) for (const [z, h] of [[-1, 2.7], [.8, 2.4]]) b.add(cyl(.055, .06, h, 6), { p: [x, h / 2, z], c: '#7d4a26' });
-      const N = 8; for (let i = 0; i < N; i++) { const x = -1.5 + (i + .5) * 3 / N; b.add(box(3 / N, .05, 2.4), { p: [x, 2.62, .05], r: [.17, 0, 0], c: cs[i & 1], glow: .35 }).add(disc(3 / N / 2, 7), { p: [x, 2.40, 1.24], c: cs[i & 1], two: true, glow: .45 }); } for (let i = 0; i < 4; i++) lantern(b, [-1.12 + i * .75, 2.02, .98], .66, ['#ff5a2a', '#ffc21a'][i & 1], 8);
+      const N = 8; for (let i = 0; i < N; i++) { const x = -1.5 + (i + .5) * 3 / N; b.add(box(3 / N, .05, 2.4), { p: [x, 2.62, .05], r: [.17, 0, 0], c: cs[i & 1], glow: .35 }).add(disc(3 / N / 2, 7), { p: [x, 2.40, 1.24], c: cs[i & 1], two: true, glow: .45 }); } for (let i = 0; i < 4; i++) lantern(b, [-1.12 + i * .75, 2.02, .98], .66, ['#ff5a2a', '#ffc21a'][i & 1], 7);
       for (let i = 0; i < 6; i++) { const x = -1.05 + i * .42; if (k === 0) b.add(cyl(.10, .08, .16, 8), { p: [x, 1.02, .5], c: '#fff6e2' }).add(sph(.10, 8, 5), { p: [x, 1.13, .5], c: ['#ff8fb4', '#ffe08a', '#8fe0c4'][i % 3], glow: .4 }); else if (k === 1) b.add(sph(1, 8, 5), { p: [x, 1.02, .45], s: [.07, .08, .24], c: ['#5b93ff', '#ff9a5a'][i & 1], gloss: .5, glow: .2 }); else b.add(cyl(.012, .012, .5, 3, true), { p: [x, 1.15, .5], c: '#e0aa66' }).add(sph(.10, 8, 6), { p: [x, 1.42, .5], c: '#ee2a1c', gloss: .9, glow: .4 }); }
     }));
     // 沿路的燈串：一根柱子加一段垂下來的燈泡，每 11 公尺接一段
@@ -484,26 +485,92 @@
     const clear = (x, s, r) => t.near(x, s) > W + r && !t.pits.some(g => s > g.s0 - r - .6 && s < g.s1 + r + .6 && Math.abs(x) < 8 + r) && !t.pools.some(([px, ps]) => Math.hypot(x - px, s - ps) < 3 + r) && !(view.first && s < (t.from > 10 ? 40 : 12));
     const add = (geo, m) => { if (!sets.has(geo)) sets.set(geo, []); sets.get(geo).push(m); };
     const put = (geo, x, s, sc, ry, o = {}) => { const d = t.sd(x, s); if (o.sea ? d < -(o.min || 5) && clear(x, s, 1) : d >= (o.min ?? 1.5) && clear(x, s, o.r ?? 1)) add(geo, place(x, o.sea ? SEA - .10 : t.y(x, s, d), -s, ry, sc)); };
-    const two = a => a[(seg.seed + (R() < .5)) % a.length], sail = Q.sail[seg.seed % 3], palm = () => R() < .55 ? Q.palmA : Q.palmB, a = view.first ? 6 : -4, along = (step, f) => { for (let s = a + R() * step; s < L + 6; s += step * (.65 + R() * .7) / few) f(s); };
+    const stall = Q.stall[seg.seed % 3], sail = Q.sail[seg.seed % 3], palm = () => (dusk ? seg.seed & 1 : R() < .55) ? Q.palmA : Q.palmB, a = view.first ? 6 : -4, along = (step, f) => { for (let s = a + R() * step; s < L + 6; s += step * (.65 + R() * .7) / few) f(s); };
 
     // 陸地那一側：中排椰子樹，沙丘上一叢叢草；海那一側疏疏幾棵，不擋海
     along(9, s => put(palm(), -S * (9.5 + R() * 18), s, .85 + R() * .4, R() * TAU, { r: 1.6, min: 5 }));
     along(4.2, s => put(Q.grass, -S * (8 + R() * R() * 30), s, .8 + R() * .8, R() * TAU, { r: .6, min: 5 }));
     along(34, s => put(palm(), S * (7.8 + R() * 1.6), s, .8 + R() * .25, S > 0 ? R() * 1.2 : Math.PI + R() * 1.2, { r: 1.2, min: 2.6 }));
     if (dusk) {
-      along(17, s => put(two(Q.stall), -S * (8.7 + R() * .8), s, 1.05, S > 0 ? Math.PI / 2 : -Math.PI / 2, { r: 1.6 }));
+      along(17, s => put(stall, -S * (8.7 + R() * .8), s, 1.05, S > 0 ? Math.PI / 2 : -Math.PI / 2, { r: 1.6 }));
       for (const sd of [-1, 1]) for (let s = view.first ? 12 : 9; s + 11 < L - 7; s += 11) { const x = sd * 7.0; if (t.near(x, s) > W + 1 && t.near(x, s + 11) > W) add(Q.lamp, place(x, Math.max(-.3, t.y(x, s)), -s)); }
       if (L > 90) { const s = L * (.36 + R() * .2); if (clear(S * 8, s, 2)) add(Q.jetty, place(S * 7.4, 0, -s, S > 0 ? 0 : Math.PI)); }
     }
     along(24, s => put(sail, S * (24 + R() * 24), s, 1.05 + R() * .4, R() * TAU, { sea: true, min: 8 }));
     // 轉角外面：兩旁各一叢椰子樹，正中央留給海
-    for (const sd of [-1, 1]) for (let i = 0; i < 2; i++) put(i ? Q.palmB : Q.palmA, sd * (8.2 + i * 3.4), L + 8.4 + R() * 2, 1, R() * TAU, { r: .6, min: 1.6 });
-    for (const [geo, list] of sets) view.inst(geo, w.mats.matte, list, { recv: !low, cast: !w.opt.phone && geo !== Q.grass && geo !== sail && geo !== Q.lamp });
+    for (const sd of [-1, 1]) for (let i = 0; i < 2; i++) put(palm(), sd * (8.2 + i * 3.4), L + 8.4 + R() * 2, 1, R() * TAU, { r: .6, min: 1.6 });
+    L_.cheer(view, t, clear, G.rng(seg.seed ^ 0x71c3));
+    for (const [geo, list] of sets) view.inst(geo, w.mats.matte, list, { recv: !low, cast: !w.opt.phone && geo !== Q.grass && geo !== sail && geo !== Q.lamp && geo !== Q.jetty });
+  };
+
+  /* ───────── 路邊的小配角：加油的小螃蟹、海獅、放風箏的、噴水玩具 ─────────
+     一段路合成一張網格，只多一個 draw call；揮鉗、跳、噴水都在著色器裡算，每格不花 CPU。
+     aI 是站的位置和面向，aA 是 (動作, 權重, 大小, 節拍) */
+  function friends(low) {
+    const f = {}, col = (a, b) => (v, n) => mix(C3(a), C3(b), n.y * .5 + .5);
+    const kind = list => { const o = { n: 0, pos: [], nor: [], col: [], pt: [], w: [] }; for (const [part, fn, w] of list) { let g = one(fn); if (g.index) g = g.toNonIndexed(); const A = g.attributes, n = A.position.count; for (let i = 0; i < n; i++) { const x = A.position.getX(i), y = A.position.getY(i), z = A.position.getZ(i); o.pos.push(x, y, z); o.nor.push(A.normal.getX(i), A.normal.getY(i), A.normal.getZ(i)); o.col.push(A.color.getX(i), A.color.getY(i), A.color.getZ(i)); o.pt.push(part); o.w.push(typeof w === 'function' ? w(x, y, z) : w || 0); } o.n += n; } return o; };
+    const shade = r => [7, b => b.add(disc(r, 9), { p: [0, .035, 0], r: [-Math.PI / 2, 0, 0], c: '#a98a58' })];
+    const crab = (A, B, hold) => kind([shade(.40),
+      [0, b => { b.add(sph(1, 10, 6), { p: [0, .27, 0], s: [.33, .20, .25], c: col(A, B) }).add(sph(1, 8, 3), { p: [0, .20, .10], s: [.24, .12, .17], c: '#ffe6cc' }); for (const s of [-1, 1]) b.add(cyl(.022, .028, .18, 5, true), { p: [s * .11, .50, .08], c: B }).add(sph(.075, 7, 5), { p: [s * .11, .60, .08], c: '#ffffff' }).add(sph(.042, 6, 4), { p: [s * .11, .605, .135], c: '#1c1420' }); }],
+      [2, b => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.add(cone(.035, .30, 4), { p: [s * .36, .12, -.12 + i * .11], r: [0, 0, s * 2.45], c: B }); }],
+      [1, b => { for (const s of [-1, 1]) { b.add(cyl(.035, .045, .26, 5, true), { p: [s * .37, .42, .08], r: [0, 0, s * -.35], c: B }).add(sph(1, 7, 5), { p: [s * .43, .60, .08], s: [.115, .10, .08], c: col(A, B) }).add(cone(.05, .20, 5), { p: [s * .39, .73, .08], r: [0, 0, s * .25], c: B }).add(cone(.05, .20, 5), { p: [s * .50, .72, .08], r: [0, 0, s * -.35], c: B }); }
+        if (hold === 'flag') b.add(cyl(.012, .012, .55, 3, true), { p: [.44, .98, .08], c: '#fff3dc' }).add(box(.34, .22, .012), { p: [.61, 1.14, .08], c: '#ffc21a' }); if (hold === 'glow') for (const s of [-1, 1]) b.add(cyl(.03, .03, .42, 5), { p: [s * .44, .92, .08], c: () => C3(s > 0 ? '#ffe27a' : '#7affe0').multiplyScalar(2.2) }); }]]);
+    f.crab = [crab('#d8301c', '#ff7a4a'), crab('#1c7fc0', '#5fd0f0', 'flag'), crab('#e08a1a', '#ffd24a')]; f.night = [crab('#d8301c', '#ff8a5a', 'glow'), crab('#7a4ac0', '#c08af0', 'glow'), crab('#e08a1a', '#ffd24a', 'glow')];
+    // 海獅：趴著曬太陽，不時抬頭、拍拍前鰭；戴一副墨鏡
+    const up = (x, y, z) => smooth(-.25, .75, z);
+    f.seal = kind([shade(.75), [3, b => { b.add(sweep([[0, .14, -1.15], [0, .22, -.6], [0, .33, 0], [0, .52, .48], [0, .86, .66], [0, 1.02, .82]], t => .33 * Math.sin(Math.PI * (.10 + t * .80)) ** .7 * (1 - .36 * t) + .02, 12, 9), { c: (v, n) => mix(C3('#4a3a3a'), C3('#a88a74'), n.y * .4 + .35 + (v.z > .4 && n.z > .3 ? .35 : 0)) }).add(sph(1, 9, 6), { p: [0, 1.04, .88], s: [.19, .17, .22], c: '#7d6558' }).add(sph(1, 7, 4), { p: [0, .98, 1.06], s: [.12, .085, .09], c: '#d8c0a8' }).add(sph(.04, 5, 4), { p: [0, 1.03, 1.145], c: '#1c1420' }); for (const s of [-1, 1]) b.add(sph(1, 7, 4), { p: [s * .085, 1.10, 1.03], s: [.08, .058, .035], c: '#141018' }).add(sph(1, 6, 4), { p: [s * .20, .07, -1.28], s: [.20, .04, .16], r: [0, s * -.5, 0], c: '#4a3a3a' }); }, up],
+      [8, b => { for (const s of [-1, 1]) b.add(sph(1, 7, 4), { p: [s * .46, .16, .36], r: [0, s * -.4, s * -.35], s: [.28, .045, .13], c: '#5a4744' }); }]]);
+    // 放風箏：線從小螃蟹的鉗子拉上去，風箏在天上繞 8 字
+    const K0 = [-2.2, 8.6, -5.5], C0 = [.43, .72, .08];
+    const kite = (A, B) => { const k = kind([[4, b => { const g = new T.BufferGeometry(), p = [[0, .95, 0], [-.72, .15, -.12], [0, .15, .14], [0, .95, 0], [0, .15, .14], [.72, .15, -.12], [0, -1.05, 0], [0, .15, .14], [-.72, .15, -.12], [0, -1.05, 0], [.72, .15, -.12], [0, .15, .14]]; g.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); g.computeVertexNormals(); let i = 0; const cs = [A, A, A, B, B, B, B, B, B, A, A, A].map(C3); b.add(g, { p: K0, r: [.5, .35, 0], c: () => cs[i++ % 12] }); }, 1],
+      [4, b => { const n = 9, p = []; for (let i = 0; i < n; i++) { const q = t => C0.map((c, j) => lerp(c, K0[j], t) - (j === 1 ? Math.sin(t * Math.PI) * .7 : 0)), a = q(i / n), c = q((i + 1) / n), e = .016; p.push(a[0] - e, a[1], a[2], a[0] + e, a[1], a[2], c[0] + e, c[1], c[2], a[0] - e, a[1], a[2], c[0] + e, c[1], c[2], c[0] - e, c[1], c[2]); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); b.add(g, { c: '#fff6e2' }); }, (x, y) => clamp((y - C0[1]) / (K0[1] - C0[1]), 0, 1)],
+      [5, b => { for (let i = 0; i < 7; i++) { const s = i & 1 ? B : A; for (const q of [-1, 1]) b.add(cone(.10, .20, 3), { p: [K0[0] + q * .10, K0[1] - 1.35 - i * .36, K0[2] - .5 - i * .10], r: [0, 0, q * Math.PI / 2], c: s }); } }, (x, y) => clamp((K0[1] - 1.1 - y) / 2.4, 0, 1)]]), c = f.crab[2]; return { n: k.n + c.n, pos: [...c.pos, ...k.pos], nor: [...c.nor, ...k.nor], col: [...c.col, ...k.col], pt: [...c.pt, ...k.pt], w: [...c.w, ...k.w] }; };
+    f.kite = [kite('#ee3f26', '#ffc21a'), kite('#12a89d', '#fff6e2'), kite('#1c6fe0', '#ff8fb4')];
+    // 噴水的小鯨魚玩具：水珠一顆顆拋上去再落下
+    f.toy = kind([shade(.62), [0, b => { b.add(sph(1, 12, 7), { p: [0, .34, 0], s: [.50, .36, .62], c: v => v.y < .24 ? C3('#fff6e2') : mix(C3('#1c7fd0'), C3('#6fd0f8'), v.y * 1.3) }).add(cyl(.07, .10, .12, 7), { p: [0, .72, -.02], c: '#ffc21a' }).add(sweep([[0, .34, -.5], [0, .50, -.86], [0, .80, -.98]], t => .13 * (1 - .4 * t), 4, 6), { c: '#3aa0e0' }); for (const s of [-1, 1]) b.add(sph(1, 7, 4), { p: [s * .19, .86, -1.0], r: [0, 0, s * .5], s: [.22, .05, .13], c: '#3aa0e0' }).add(sph(.065, 6, 4), { p: [s * .30, .42, .46], c: '#ffffff' }).add(sph(.036, 5, 3), { p: [s * .315, .43, .515], c: '#1c1420' }); }],
+      ...Array.from({ length: low ? 12 : 26 }, (_, i) => [6, b => b.add(new T.OctahedronGeometry(.075 + .05 * (i % 3) / 2), { c: i % 3 ? '#e8fbff' : '#8fe4ff' }), (i + .5) / (low ? 12 : 26)])]);
+    return f;
+  }
+  const palFriends = () => shader(/* glsl */`attribute vec3 color; attribute vec4 aI, aA; varying vec3 vC; varying float vD;
+    void main(){ vec3 p=position, n=normal; float k=aA.x, w=aA.y, ph=aA.w, t=uTime*mix(1.,.0,float(CALM));
+      float s=sin(aI.w), c=cos(aI.w); vec3 o=(modelMatrix*vec4(aI.xyz,1.)).xyz; float d=length(o-cameraPosition), go=smoothstep(46.,14.,d);       // 你跑近了才開始瘋狂加油
+      float b=t*(5.6+fract(ph*3.7)*1.6)+ph*6.283, hop=k<2.5&&w<.5 ? 1. : 0.;
+      if(k<2.5){ if(k>.5&&k<1.5){ float sd=sign(p.x), a=sd*(sin(b*1.0+sd*.6)*mix(.12,.55,go)-.12); vec2 q=p.xy-vec2(sd*.33,.32); p.xy=vec2(sd*.33,.32)+vec2(q.x*cos(a)+q.y*sin(a),-q.x*sin(a)+q.y*cos(a)); } if(k>1.5) p.y+=max(0.,sin(b*2.+p.z*22.))*.05;
+        p.x+=sin(t*.55+ph*6.283)*.28*(1.-go*.5); p.y+=abs(sin(b*.5))*.30*go*hop*step(.02,ph); }                     // ph=0 的是玩具，不跳
+      else if(k<3.5){ float a=w*(sin(t*.8+ph*6.283)*.10-.06*go+sin(b)*.05*go); vec2 q=p.yz-vec2(.3,-.1); p.yz=vec2(.3,-.1)+vec2(q.x*cos(a)-q.y*sin(a),q.x*sin(a)+q.y*cos(a)); }
+      else if(k<4.5){ vec3 v=vec3(sin(t*.7+ph*6.283)*1.5,sin(t*1.4+ph*6.283)*.7,cos(t*.5+ph*9.)*.5); p+=v*w; }
+      else if(k<5.5){ vec3 v=vec3(sin(t*.7+ph*6.283)*1.5,sin(t*1.4+ph*6.283)*.7,cos(t*.5+ph*9.)*.5); p+=v; p.x+=sin(t*3.6-w*7.+ph*6.)*.38*w; p.z+=cos(t*2.9-w*6.)*.2*w; }
+      else if(k<6.5){ float q=fract(t*.62+w*7.31), a=w*39.7; p=p*(1.2-.5*q)+vec3(cos(a)*q*.85, .82+q*7.4-q*q*8.4, sin(a)*q*.85); if(p.y<.05) p*=0.; }
+      else if(k>7.5) p.y+=max(0.,sin(b*1.3))*.16*go*smoothstep(.25,.6,abs(p.x));
+      p*=aA.z; p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); n=vec3(n.x*c+n.z*s,n.y,-n.x*s+n.z*c);
+      vec4 wp=modelMatrix*vec4(p+aI.xyz,1.); vec3 N=normalize(mat3(modelMatrix)*n), V=normalize(cameraPosition-wp.xyz); if(k>3.5&&k<5.5) N*=sign(dot(N,V));
+      vC=color*(uSun*(.72*max(dot(N,uSunDir),0.)+.10)+mix(vec3(.36,.30,.22),uSkyB*.55,N.y*.5+.5))+uSkyB*.16*pow(1.-max(dot(N,V),0.),3.); if(k>5.5&&k<6.5) vC=color*(uSun*.55+uSkyB*.4);
+      if(max(color.r,color.g)>1.3) vC=color*(.5+uGlow*.8);                                                // 螢光棒
+      vec4 mv=viewMatrix*wp; vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
+    `varying vec3 vC; varying float vD; void main(){ gl_FragColor=vec4(mix(vC,uFogC,fogL(vD)),1.); ${OUT} }`, { side: T.DoubleSide, defines: { CALM: G.fx && G.fx.calm || matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0 } });
+  // 一批角色合成一張網格。list：[模型, x, y, z, 面向, 大小, 節拍]
+  function troupe(list) {
+    const n = list.reduce((a, q) => a + q[0].n, 0), g = new T.BufferGeometry(), P_ = new Float32Array(n * 3), N_ = new Float32Array(n * 3), C_ = new Float32Array(n * 3), I = new Float32Array(n * 4), A = new Float32Array(n * 4); let k = 0;
+    for (const [m, x, y, z, ry, sc, ph] of list) { P_.set(m.pos, k * 3); N_.set(m.nor, k * 3); C_.set(m.col, k * 3); for (let i = 0; i < m.n; i++) { const j = (k + i) * 4; I[j] = x; I[j + 1] = y; I[j + 2] = z; I[j + 3] = ry; A[j] = m.pt[i]; A[j + 1] = m.w[i]; A[j + 2] = sc; A[j + 3] = ph; } k += m.n; }
+    for (const [name, a, c] of [['position', P_, 3], ['normal', N_, 3], ['color', C_, 3], ['aI', I, 4], ['aA', A, 4]]) g.setAttribute(name, new T.BufferAttribute(a, c)); return g;
+  }
+  L_.cheer = (view, t, clear, R) => {
+    const { seg, w } = view, F = L_.pals, { S, L } = t, dusk = G.ZONES[seg.zone].id === 'dusk', low = w.opt.low, list = [], set = dusk ? F.night : F.crab;
+    const add = (m, x, s, sc, turn, r, ph) => { const d = t.sd(x, s); if (d < 1.4 || !clear(x, s, r)) return false; list.push([m, x, t.y(x, s, d) - .02, -s, Math.sign(-x) * turn, sc, ph]); return true; };
+    const step = low ? 34 : 19; let i = seg.seed & 3;
+    for (let s = (view.first ? (t.from > 10 ? 42 : 14) : 13) + R() * 8; s < L - 8; s += step * (.7 + R() * .6), i++) {
+      const sd = i & 1 ? 1 : -1, sea = sd === S, x = sd * (6.5 + R() * .5), k = i % 5;
+      if (!dusk && k === 2) { if (add(F.seal, sd * (sea ? 8.6 : 7.9), s, 1.15, .75, 1.3, .1 + R() * .9)) continue; }
+      if (!dusk && k === 4) { if (add(F.toy, sd * 7.5, s, 1.15, .7, 1, 0)) { add(set[0], sd * 8.7, s + 1.3, 1.15, .9, .6, .1 + R() * .9); continue; } }
+      if (k === 1 && add(F.kite[(seg.seed + i) % 3], sd * 7.6, s, 1.3, .35, 1, .1 + R() * .9)) continue;
+      for (let j = 0, n = 2 + (R() * 2.4 | 0); j < n; j++) add(set[(i + j) % 3], x + sd * (j % 2) * 1.15, s + j * 1.15, 1.05 + R() * .45, .75 + R() * .3, .6, .1 + R() * .9);
+    }
+    if (!list.length) return; const g = troupe(list); g.boundingSphere = new T.Sphere(V(0, 4, -L / 2), L / 2 + 22); view.mesh(g, L_.mat.pals, { own: true });
   };
 
   /* ───────── 遠景：小島、帆船、海鷗、煙火 ───────── */
   L_.backdrop = (w, add) => {
-    L_.props = props(); const R = G.rng(88), low = w.opt.low, b = new Build(), at = (az, r = 100) => [Math.sin(az) * r, -Math.cos(az) * r];
+    L_.props = props(); L_.pals = friends(w.opt.low); L_.mat.pals = palFriends(); const R = G.rng(88), low = w.opt.low, b = new Build(), at = (az, r = 100) => [Math.sin(az) * r, -Math.cos(az) * r];
     const isle = (az, s, tall, palms) => { const [x, z] = at(az), m = new T.Matrix4().compose(V(x, -.4, z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), -az), V(s, s, s)), rk = (v, n) => mix(mix(C3('#4a5a4e'), C3('#5f9a4a'), n.y * .9 + .2), C3('#e8d2a0'), smooth(.12, .02, v.y)), T_ = (x, y, z) => new T.Matrix4().makeTranslation(x, y, z);
       for (const [px, h, wd] of [[0, tall, 7], [5.5, tall * .55, 5], [-5, tall * .42, 4.4]]) b.add(sph(1, 14, 8), { m: m.clone().multiply(T_(px, 0, 0)).multiply(new T.Matrix4().makeScale(wd, h, 3)), warp: v => v.multiplyScalar(1 + lump(v.x * 2 + px, v.y * 2, v.z * 2) * .16), c: rk });
       for (let i = 0; i < palms; i++) { const px = -5 + i * 2.4 + R(), y = tall * .5; b.add(sweep([[0, 0, 0], [.2, 1.2, 0], [.6, 2.2, 0]], .09, 3, 3, false), { m: m.clone().multiply(T_(px, y, 1.5)), c: '#6a4a30' }); for (let k = 0; k < 6; k++) frond(b, m.clone().multiply(T_(px + .6, y + 2.2, 1.5)).multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(-.35, k * 1.05, 0, 'YXZ'))), 1.35, .6, { n: 3 }); } };
@@ -514,27 +581,33 @@
 
     // 海鷗：一小群繞著飛，翅膀由著色器拍
     const gb = one(q => { q.add(sph(1, 7, 5), { s: [.10, .10, .34], c: '#ffffff' }).add(sph(.09, 6, 4), { p: [0, .06, -.34], c: '#ffffff' }).add(cone(.035, .13, 5), { p: [0, .05, -.47], r: [-Math.PI / 2, 0, 0], c: '#ff9a2e' }); for (const s of [-1, 1]) { const p = [[0, .03, -.14], [.45, .05, -.20], [.02, .03, .12], [.45, .05, -.20], [.42, .05, .06], [.02, .03, .12], [.45, .05, -.20], [1.0, .02, .04], [.42, .05, .06]].map(([x, y, z]) => [x * s, y, z]), g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3)); g.computeVertexNormals(); q.add(g, { two: true, c: v => mix(C3('#f4f8fa'), C3('#5a6672'), smooth(.55, .95, Math.abs(v.x))) }); } });
-    const n = 9, ig = new T.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) ig.setAttribute(k, gb.attributes[k]); const A = new Float32Array(n * 4); for (let i = 0; i < n; i++) A.set([R() * TAU, 13 + R() * 26, 8 + R() * 8, .8 + R() * .5], i * 4); ig.setAttribute('aA', new T.InstancedBufferAttribute(A, 4)); ig.instanceCount = n;
-    L_.gulls = add(ig, shader(/* glsl */`attribute vec4 aA; attribute vec3 color; varying vec3 vC; varying float vD;
+    const n = 9, fl = low ? 8 : 16, ig = new T.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) ig.setAttribute(k, gb.attributes[k]); const A = new Float32Array((n + fl) * 4); for (let i = 0; i < n; i++) A.set([R() * TAU, 13 + R() * 26, 8 + R() * 8, .8 + R() * .5], i * 4);
+    for (let i = 0; i < fl; i++) A.set([R() * TAU, -1 - R() * 14, (R() - .5) * 2, 1 + R() * .5], (n + i) * 4);     // y 是負的：上岸時從背後飛過頭頂的那一群
+    ig.setAttribute('aA', new T.InstancedBufferAttribute(A, 4)); ig.instanceCount = n + fl;
+    L_.gulls = add(ig, shader(/* glsl */`uniform vec3 uFlock; attribute vec4 aA; attribute vec3 color; varying vec3 vC; varying float vD;
       void main(){ float t=uTime, sp=(fract(aA.x*7.)>.5?1.:-1.)*(.16+.10*fract(aA.x*3.)), a=aA.x+t*sp, dr=sign(sp); vec3 p=position; float fl=sin(t*(6.+aA.w*2.)+aA.x*9.)*smoothstep(-.35,.25,sin(t*.7+aA.x*5.)); p.y+=abs(p.x)*(.16+fl*.60); p.x*=1.-.12*abs(fl);
         vec3 f=vec3(-sin(a),0.,cos(a))*dr, r=vec3(-f.z,0.,f.x); vec2 b=vec2(p.x+p.y*dr*.35, p.y-p.x*dr*.35); vec3 c=vec3(cos(a),0.,sin(a))*aA.y+vec3(0.,aA.z+sin(t*.5+aA.x)*1.4,0.);
+        if(aA.y<0.){ if(uFlock.z>1.) p*=0.; f=normalize(vec3(uFlock.x,.13,uFlock.y)); r=normalize(vec3(-f.z,0.,f.x)); p*=2.1; b=p.xy; float q=uFlock.z*150.-8.+aA.y*1.4; c=f*q+r*(aA.z*(5.5+max(q,0.)*.16)+sin(t*1.3+aA.x)*.5)+vec3(0.,7.4+fract(aA.x*5.)*3.4+max(q,0.)*.045+sin(t*1.7+aA.x)*.3,0.); }
         vec3 w=modelMatrix[3].xyz+c+(r*b.x+vec3(0.,1.,0.)*b.y-f*p.z)*aA.w*1.15; vC=color*(.62+.45*clamp(normal.y,0.,1.))*(uSun*.5+uSkyB*.45); vec4 mv=viewMatrix*vec4(w,1.); vD=-mv.z; gl_Position=projectionMatrix*mv; }`,
       `varying vec3 vC; varying float vD; void main(){ gl_FragColor=vec4(mix(vC,uFogC,fogL(vD)),1.); ${OUT} }`, { side: T.DoubleSide }), .6);
 
     // 煙火：八發輪流升空、炸開、往下墜，全部在著色器裡算
-    const N = low ? 5 : 8, K_ = low ? 46 : 84, pos = new Float32Array(N * K_ * 3), aF = new Float32Array(N * K_ * 4);
+    const N0 = low ? 5 : 8, N = N0 + (low ? 5 : 12), K_ = low ? 46 : 84, pos = new Float32Array(N * K_ * 3), aF = new Float32Array(N * K_ * 4);
     for (let i = 0; i < N; i++) for (let k = 0; k < K_; k++) { const kind = i % 3, j = i * K_ + k, u = 1 - 2 * (k + .5) / K_, a = k * 2.39996, r = Math.sqrt(1 - u * u), v = kind === 1 ? .62 + .38 * (k & 1) : .92 + .16 * R(); pos.set(kind === 2 ? [Math.cos(a) * v, u * .18, Math.sin(a) * v] : [r * Math.cos(a) * v, u * v, r * Math.sin(a) * v], j * 3); aF.set([i, R(), i * .413 % 1, k / K_], j * 4); }
     const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.BufferAttribute(pos, 3)); fg.setAttribute('aF', new T.BufferAttribute(aF, 4));
-    const fire = L_.fire = new T.Points(fg, shader(/* glsl */`attribute vec4 aF; uniform float uPx; varying vec4 vC;
-      void main(){ float T0=6.4, q=uTime/T0+aF.z, n=floor(q), f=fract(q)*T0, h=fract(sin((aF.x+n*7.)*12.9898)*43758.5), h2=fract(h*57.3), h3=fract(h*131.7);
-        float az=-.75+1.9*h, up=.24+.20*h2, e=max(f-1.05,0.); vec3 o=vec3(sin(az),up,-cos(az))*100.; float grow=1.-exp(-e*2.7), sz=(9.+8.*h3);
+    const fire = L_.fire = new T.Points(fg, shader(/* glsl */`attribute vec4 aF; uniform float uPx, uParty; varying vec4 vC;
+      void main(){ float ex=step(${N0}.-.5,aF.x), T0=mix(6.4,3.9,ex), q=uTime/T0+aF.z, n=floor(q), f=fract(q)*T0, h=fract(sin((aF.x+n*7.)*12.9898)*43758.5), h2=fract(h*57.3), h3=fract(h*131.7);
+        float az=mix(-.75+1.9*h, 6.283*h, ex*step(.6,h2)), up=.24+.20*h2+ex*.10*h3, e=max(f-1.05,0.); vec3 o=vec3(sin(az),up,-cos(az))*100.; float grow=1.-exp(-e*2.7), sz=(9.+8.*h3)*(1.+.35*ex);
         vec3 p=o+position*sz*grow-vec3(0.,1.,0.)*e*e*1.5; if(f<1.05){ float k=f/1.05-aF.w*.16; p=vec3(o.x, mix(1.,o.y,1.-pow(1.-clamp(k,0.,1.),2.)), o.z); }
         float life=f<1.05 ? .55*step(aF.w,.16) : smoothstep(2.9,.6,e)*(.7+.3*sin(uTime*24.+aF.y*50.)*smoothstep(.8,1.8,e));
-        vec3 A=.5+.5*cos(6.283*(h2+vec3(0.,.33,.67))), B=mix(vec3(1.,.82,.40),A,step(.5,fract(aF.w*82.))*.8+.2); vC=vec4(mix(vec3(1.6,1.4,1.1),B*2.1,smoothstep(0.,.35,e)), life*uDusk);
+        vec3 A=.5+.5*cos(6.283*(h2+vec3(0.,.33,.67))), B=mix(vec3(1.,.82,.40),A,step(.5,fract(aF.w*82.))*.8+.2); vC=vec4(mix(vec3(1.6,1.4,1.1),B*2.1,smoothstep(0.,.35,e)), life*uDusk*mix(1.,uParty,ex));
         ${FAR} gl_PointSize=uPx*(.0085+.005*aF.y)*(1.2-.5*smoothstep(.5,2.6,e)); }`, `varying vec4 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vC.rgb*smoothstep(1.,.0,r)*(1.+2.*smoothstep(.35,.0,r))*vC.a,1.); }`, { transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
     fire.frustumCulled = false; fire.renderOrder = -7; fire.visible = false; w.scene.add(fire);
   };
   L_.live = (w, dt, run, cam) => {
+    // 狂潮、騎鯨魚、過關：煙火多放一倍以上；上岸時一群海鷗從背後飛過頭頂，用跑的距離推進，暫停時牠們也跟著停
+    const party = run && !(G.fx && G.fx.calm) && (run.fever > 0 || run.ride > 0 || run.won) ? 1 : 0, F_ = X.uFlock.value; X.uParty.value += (party - X.uParty.value) * (1 - Math.exp(-dt * (party ? 3 : 1)));
+    const sg = run && run.seg, vw = sg && w.views.get(sg); if (vw && vw.first && vw.land_ && vw.land_.from > 10) F_.set(sg.wx(0, 1) - sg.wx(0, 0), sg.wz(0, 1) - sg.wz(0, 0), run.s / 72); else F_.z = 9;
     const v = X.uLand.value > 0 || !!L_.force; L_.far.visible = v; L_.gulls.visible = !!L_.force || v && X.uDusk.value < .6; L_.gulls.position.set(cam.position.x, 0, cam.position.z); L_.fire.visible = !!L_.force || v && X.uDusk.value > .3; X.uPx.value = w.renderer.domElement.height;
   };
 })();

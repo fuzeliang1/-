@@ -64,3 +64,28 @@
 - 新代理 E 負責 js/beach.js（已在 index.html 載入，順序 models2.js → beach.js → fx.js → world.js）。E 透過 `G.LAND`、`G.DECOR_MORE`、`G.OB_VIEW` 等掛鉤加東西，不改 world.js。
 - B 在 world.js 的 SegView 加掛鉤：`const land = G.ZONES[seg.zone].land && G.LAND.build;` 為真時，不呼叫 seabed()／water()／swim() 以及 ground() 裡的 swash 浪花，改呼叫 `G.LAND.build(view)`；view 提供既有的 mesh/inst/hill/own/live/walls/at/s0/s1/first/seg/w/R。`G.LAND.init(world)` 在 World 建構完材質與模型後呼叫一次（E 在裡面建共用材質、幾何與固定背景，例如海平線），`G.LAND.update(world, dt, run, cam)` 每格呼叫一次，`G.LAND.warm(world, on)` 在 warmFx／coolFx 裡呼叫。decor() 照常執行（路邊佈景換成沙灘的）；corner() 照常。`G.LAND.sand`（若有）取代沙岸材質、`G.LAND.road[zoneId]`（若有）取代路面材質。這些掛鉤都要容忍 G.LAND 是空物件。
 - 轉角處鏡頭 confine 仍照舊（W 範圍內），所以 W 之外的東西只要好看，不會撞到。
+
+# 追加二（使用者：「你來豐富東西就行」）
+規則與資料已寫好（config.js 的 G.PETS、G.HATS；meta.js 的 G.ACHIEVE、G.dailyStage、G.starCount、G.hatOpen；run.js 的 ride／pet；main.js 已接線）。檔案所有權不變。
+- **騎鯨魚**：seg.pads 多一種 type 'whale'（踩上去就起飛）。run.ride = 剩餘秒數，騎乘時 run.y 約 5 公尺，空中珍珠在 y≈5.7（用 seg.pearls，會途中加入）。結束時從空中落下並 quake。事件：ride{t} rideend petpop{o}。
+- **夥伴** run.pet：seahorse turtle jelly ray puffy。**帽子** straw flower party chef goggle santa pirate crown。
+### A（models2.js）提供模型
+- `G.models.pets(mats)` 回傳 {seahorse,turtle,jelly,ray,puffy} 五個 Group（直徑約 .55，正面朝 -Z，可愛、輪廓分明；可動的部位用 name = 'finL'／'finR'／'tail' 的子物件，沒有就省略）。
+- `G.models.hats(mats)` 回傳 8 頂帽子的 Group：原點是帽子底部中央，寬約 .5，要戴在螃蟹兩根眼柄之間的頭頂、從背後和正面都看得出是什麼（goggle 是推到頭頂的潛水鏡）。
+- `G.models.extraIcons` 不用做；圖示由 D 畫 SVG。
+### B（world.js、crab.js、fx.js）
+- whale 起飛點：路面上一圈會呼吸發光的水圈，有小鯨魚尾巴或噴水柱招手，遠遠看得到、跟彈床分得開。
+- 騎乘：aura state 多了 ride（剩餘秒數，0＝沒騎）。>0 時一隻可愛版鯨魚（可用 models.whale 縮小調整，寬約 2.6 公尺）從下方衝上來托住螃蟹，尾巴上下擺、身體隨左右移動傾斜、尾端灑水；快結束（<1 秒）時下沉，結束後往旁邊潛走。螃蟹站在牠背上（run.y 是螃蟹腳的高度）。不能擋住前方的空中珍珠。頭頂的拱門、燈籠等大型佈景會不會穿過鏡頭也請檢查，必要時騎乘時淡出或略過。
+- `w.setPet(type|null)`：夥伴跟在螃蟹側後方 .9 公尺處漂浮（換道時稍微落後再跟上、狂潮時興奮轉圈、騎鯨魚時一起上去、標題畫面也在旁邊）；`w.petPop(o)`：小河豚衝向障礙 o 的小動畫。
+- `crab.setHat(type|null)`：戴帽子，隨身體晃動，縮殼滾動時縮小或收起，跳舞時跟著動。
+- warmFx 要涵蓋新東西。模型由 A 提供 G.models.pets／hats，還沒好之前要能容忍不存在。
+### C（audio.js）新音效
+ride（鯨魚叫＋往上衝的大場面）、rideend（下落）、petpop（小小的啵）、ach（成就解鎖，比 mission 隆重）。audio.fever 之外不用新的配樂。
+### D（ui.js、index.html）
+- setSave 多收：pets[]、pet、hats[]、hat、starCount、total{}、ach[]（已達成 id）、daily:{done,stage}。回呼多了 daily()、buyPet(k)、pickPet(k|null)、buyHat(k)、pickHat(k|null)。
+- 殼鋪改成三個分頁：殼／夥伴／帽子（帽子可用星星解鎖的要顯示「還差幾顆星」）。任務畫面多一個「成就」分頁（G.ACHIEVE，進度＝total[key]／n，已達成打勾）。標題或地圖放「每日挑戰」入口（沒完成時有提示點，顯示今天的海域名稱）。
+- win／over 的 r.ach=[{name,text,prize}]：結算時跳出成就卡（on.sfx('ach')），不拖慢節奏。每日挑戰（r.stage.daily）過關時 next 為 null，主按鈕改成「回標題」，仍呼叫 on.next()。
+- HUD：騎鯨魚時（hud 的 ride 0–1 剩餘比例，已傳）顯示剩餘時間。
+
+# 追加三（使用者原話："avoid unnecessary labels and descriptions. let the layout do the explaining"）
+版面、圖示、大小、顏色、動作自己說明；拿掉不必要的標籤與說明文字。看得懂就不要寫字。必要的文字：關卡名、按鈕動詞、價格、數字、第一次操作教學。圖示按鈕仍要有 aria-label。

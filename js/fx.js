@@ -102,6 +102,33 @@
     m.star = kit(b => puffy(b, { s: .3, c: v => mix(DK, LG, .6 + v.y), glow: 1.6, gloss: .5 }));
 
     // 水母彈床：貼地的粉紅軟墊，同心圓像靶心，前面有張小臉
+    /* 坐騎小鯨魚：原點是背上站人的地方，頭朝 -Z。尾巴和胸鰭分開做，動起來像在游。起飛點豎起來招手的也是同一條尾巴 */
+    const WA = C('#1c86e8'), WB = C('#0d56bd'), WC = C('#fff4de'), WG = C('#bcd7e4'), skinW = (v, n) => mix(mix(WA, WB, step(.1, -.7, v.y)), WC, step(-.02, .10, -v.y - .30 - .10 * Math.sin(v.z * 1.6)));
+    m.whale = kit(b => {
+      const at = (x, y, z) => { // 前半圓胖，後半一路收細到尾巴根部
+        const k = z > 0 ? (.40 + .60 * Math.pow(1 - z * z, .9)) / Math.max(.16, Math.sqrt(1 - z * z)) : 1 - .10 * z * z; return V(x * 1.24 * k, (y > 0 ? y * .80 : y) * k + (z > 0 ? .02 * z : 0), z * (z > 0 ? 1.70 : 2.05)); };
+      b.add(sph(1, 40, 24), { p: [0, -.80, -.15], warp: v => v.copy(at(v.x, v.y, v.z)), gloss: .55, glow: .12, c: (v, n) => { const c = skinW(v, n), g = v.y < -.42 && v.z < .2 && Math.sin(v.x * 21) > .45; return g ? mix(c, WG, .85) : c; } });
+      const out = (y, z) => { const q = (z + .15) / 2.05; return 1.24 * (1 - .10 * q * q) * Math.sqrt(Math.max(0, 1 - (y + .80) ** 2 - q * q)); };        // 頭部表面在這個高度、前後位置的半寬
+      for (const s of [-1, 1]) { // 大眼睛、腮紅、微笑，都貼在表面上
+        const ex = out(-.80, -1.15); b.add(sph(1, 16, 12), { p: [s * (ex - .01), -.80, -1.15], r: [0, s * .42, 0], s: [.10, .27, .25], c: '#ffffff', gloss: 1 }).add(sph(1, 14, 10), { p: [s * (ex + .035), -.81, -1.19], r: [0, s * .42, 0], s: [.085, .20, .185], c: '#0a1430', gloss: 1 }).add(sph(.07, 8, 6), { p: [s * (ex + .085), -.71, -1.26], c: '#ffffff', glow: 1.5 }).add(sph(1, 10, 6), { p: [s * out(-1.14, -.86), -1.14, -.86], r: [0, s * .3, 0], s: [.045, .09, .15], c: '#ff86a4', glow: .3 });
+        b.add(sweep([[-1.10, -1.12], [-1.20, -1.36], [-1.25, -1.66], [-1.24, -1.90]].map(([y, z]) => [s * (out(y, z) + .008), y, z]), .028, 10, 5), { c: '#0a2f6e' });
+        for (const [x, z, q] of [[.62, -1.15, .10], [.84, -.80, .07], [.70, .95, .09], [.88, .45, .065]]) b.add(sph(1, 8, 5), { p: [s * x, -.80 + .80 * Math.sqrt(Math.max(.05, 1 - (x / 1.2) ** 2 - (z / 2.1) ** 2)) - .02, z - .15], s: [q, .035, q], c: '#a8e4ff', glow: .4 });
+      }
+      b.add(sph(1, 14, 10), { p: [0, -.36, 1.08], warp: v => { const h = clamp((v.y + 1) / 2, 0, 1); v.set(v.x * .10 * (1 - h * .7), h * .46 - .12, v.z * .34 * (1 - h * .75) + h * h * .34); }, c: v => mix(WB, WA, v.y * 2), gloss: .55, glow: .12 });      // 小背鰭
+      // 背上的小紅毯，鑲金邊
+      const rug = k => v => { const x = v.x * k, z = v.z * k * 1.15 + .06; v.set(x, -.80 + .80 * Math.sqrt(Math.max(.02, 1 - (x / 1.24) ** 2 - ((z + .15) / 2.05) ** 2)) + v.y, z); };
+      b.add(cyl(1, 1, .05, 32), { warp: rug(.80), c: '#ffc21a', gloss: .6, glow: .3 }).add(cyl(1, 1, .09, 32), { warp: rug(.70), c: '#f02a4a', gloss: .3, glow: .2 });
+    });
+    m.whaleTail = kit(b => {
+      b.add(sweep([[0, 0, -.35], [0, .02, .30], [0, .16, .85], [0, .42, 1.35], [0, .62, 1.62]], t => .36 * Math.pow(1 - t, .9) + .115, 14, 16, 'end'), { c: v => mix(mix(WA, WB, step(.1, -.7, v.y - v.z * .3)), WC, step(-.02, .10, -v.y + v.z * .34 - .30)), gloss: .55, glow: .12 });
+      for (const s of [-1, 1]) b.add(sph(1, 16, 8), { p: [0, .62, 1.62], s: [s, 1, 1], warp: v => { const a = clamp((v.x + 1) / 2, 0, 1), w = .52 * Math.sqrt(Math.max(.01, 1 - Math.pow(a, 2.4))) * (1 - .15 * a); v.set(a * 1.18, v.y * .085 + a * a * .26, v.z * w + a * a * .55 + .12); }, c: v => mix(WA, WB, v.x * .5 + .1), gloss: .55, glow: .15 });
+    });
+    m.whaleFin = kit(b => b.add(sph(1, 16, 8), { warp: v => { const a = clamp((v.x + 1) / 2, 0, 1), w = .40 * Math.sqrt(Math.max(.01, 1 - Math.pow(a, 2.2))) + .03; v.set(a * 1.35, v.y * .10 - a * a * .22, v.z * w + a * a * .62); }, c: (v, n) => n.y < -.2 ? WC : mix(WA, WB, v.x * .6), gloss: .5, glow: .12 }));
+    // 起飛點的水圈：一池深藍的水、白浪花邊
+    m.pool = kit(b => {
+      b.add(new T.CircleGeometry(1.0, 36).rotateX(-Math.PI / 2), { p: [0, .045, 0], c: v => mix(C('#0a4fb8'), C('#39c8ff'), Math.hypot(v.x, v.z) ** 2), gloss: .9, glow: .9 });
+      for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, k = .12 + .05 * Math.sin(i * 2.4); b.add(sph(1, 9, 6), { p: [Math.cos(a) * 1.06, .05, Math.sin(a) * 1.06], s: [k * 1.25, k, k * 1.25], c: i % 3 ? '#ffffff' : '#bff0ff', glow: .7 }); }
+    });
     m.spring = kit(b => {
       const A = C('#ff3d92'), B = C('#ffd0e6'), rim = [[.02, .43], [.36, .42], [.68, .35], [.92, .21], [1.02, .09], [.95, .01]];
       b.add(vessel(rim, 40, 24), { c: v => { const r = Math.hypot(v.x, v.z); return mix(A, B, step(.30, .33, r) * step(.56, .53, r) + step(.78, .81, r) * step(1.0, .96, r) * .9 + step(.12, .1, r)); }, glow: .7, gloss: .6 });
@@ -207,7 +234,7 @@
         a*=1.-fogK(vD)*.55; gl_FragColor=vec4(c*a, a*(vK<.5?.62:.95));
         ${OUT}
       }`, { uniforms: { uC: { value: C(c) }, uAim: { value: aim } }, ...deck(2) });
-    m.beam = { ...Object.fromEntries(Object.entries(G.POWERS).map(([k, p]) => [k, beam(p.color)])), letter: beam('#ff8a1c'), chest: beam('#ffb000'), ammo: beam('#ff3a10', 1), spring: beam('#ff4f9e'), goal: beam('#ffd23a') };
+    m.beam = { ...Object.fromEntries(Object.entries(G.POWERS).map(([k, p]) => [k, beam(p.color)])), letter: beam('#ff8a1c'), chest: beam('#ffb000'), ammo: beam('#ff3a10', 1), spring: beam('#ff4f9e'), goal: beam('#ffd23a'), whale: beam('#12a8ff') };
 
     /* 加速水流：往前（uv.y 變大的方向）跑的箭頭。aK 1 是兩側立起來的水簾 */
     m.surge = glow(/* glsl */`
@@ -237,7 +264,7 @@
           float body=exp(-r*r*.20)*pul, fl=smoothstep(.40+r*.075,.62+r*.075,n+.22), fw=mix(1.,.42,smoothstep(.4,2.6,q.y)), ed=smoothstep(4.4,2.6,r);
           o=over(o, vec3(1.02,.40,.03), (body*.62+fl*.40)*fw*ed*uFev, .92); o=over(o, vec3(1.45,.88,.16)*${low ? '.8' : '1.'}, (ray*smoothstep(.9,1.8,r)*.55+fl*body*.40)*fw*ed*uFev, .85); }
         gl_FragColor=o*(1.-fogK(vD));
-        ${OUT}
+        ${low ? 'gl_FragColor.rgb*=.42; gl_FragColor.a=min(1.,gl_FragColor.a*1.1);' : ''}${OUT}
       }`, { uniforms: A, ...deck(4) });
 
     /* 光焰：包住螃蟹、往後甩的火。uv.x 繞圈、uv.y 前 → 後；uLayer 1 是外面那層 */
@@ -250,10 +277,10 @@
       ${DECL} uniform float uLayer; varying vec2 vU; varying vec3 vN, vV; varying float vH;       // vH：畫面上離螃蟹中心多遠，中間挖空才看得到螃蟹
       void main(){ float v=vU.y, t=uTime, fr=1.-abs(dot(normalize(vN),normalize(vV)));
         float n=texture2D(uNoise, vec2(vU.x*3., v*.60-t*1.5+uLayer*.3)).r, n2=texture2D(uNoise, vec2(vU.x*7., v*1.0-t*2.3)).b;
-        float f=smoothstep(v*.62+.10, v*.62+.42, n*.72+n2*.28+.16*(1.-v)), a=f*(.10+.90*pow(fr,1.3))*smoothstep(1.,.72,v)*smoothstep(0.,.07,v)*smoothstep(.62,1.25,vH);
+        float f=smoothstep(v*.62+.10, v*.62+.42, n*.72+n2*.28+.16*(1.-v)), a=f*(.10+.90*pow(fr,1.3))*smoothstep(1.,.72,v)*smoothstep(0.,.07,v)*smoothstep(.95,1.55,vH);
         vec3 c=mix(vec3(1.9,1.35,.38), vec3(1.55,.62,.05), smoothstep(.10,.50,v+(1.-f)*.3)); c=mix(c, vec3(1.15,.17,.02), smoothstep(.45,.90,v+(.5-n)*.4));
-        a=clamp(a*uFev*1.25,0.,1.)*(uLayer>.5?.55:.92); gl_FragColor=vec4(c*a*${low ? '.8' : '1.'}, a*.80);
-        ${OUT}
+        a=clamp(a*uFev,0.,1.)*(uLayer>.5?.40:.72); gl_FragColor=vec4(c*a*${low ? '.8' : '1.'}, a*.80);
+        ${low ? 'gl_FragColor.rgb*=.42; gl_FragColor.a=min(1.,gl_FragColor.a*1.1);' : ''}${OUT}
       }`, { uniforms: { ...A, uLayer: { value: l } } });
     m.flame = flame(0); m.flame2 = flame(1);
 
@@ -266,7 +293,7 @@
         vec3 c=mix(vec3(.20,.95,1.1), vec3(1.5,.30,.75), smoothstep(.25,.75,uMul)); float k=uMul*.55;                     // 倍率越高，拖尾越亮越粉
         c=mix(c, vec3(.30,1.15,1.45), uSur); k=max(k,uSur*.95); c=mix(c, mix(vec3(1.35,.32,.03),vec3(1.7,1.0,.22),core), uFev); k=max(k,uFev);
         a*=k*smoothstep(1.6,4.4,vD); gl_FragColor=vec4(c*a, a*mix(.45,.80,uFev));
-        ${OUT}
+        ${low ? 'gl_FragColor.rgb*=.42; gl_FragColor.a=min(1.,gl_FragColor.a*1.1);' : ''}${OUT}
       }`, { uniforms: A });
 
     /* 速度線：只在兩側和頭頂飛過，路中間留空。iA＝(角度, 半徑, 起點, 長度) */
@@ -277,7 +304,7 @@
         vec3 w=c+d*position.y*len+s*position.x*(.05+.05*iA.w); vU=uv; vA=smoothstep(-27.,-18.,z)*smoothstep(7.,2.,z)*max(uFev,uSur)*(.5+.5*iA.w); vec4 mv=viewMatrix*vec4(w,1.); vA*=smoothstep(.8,3.,-mv.z); gl_Position=projectionMatrix*mv; }`, /* glsl */`
       ${DECL} varying vec2 vU; varying float vA;
       void main(){ float a=vA*smoothstep(1.,.0,abs(vU.x-.5)*2.)*smoothstep(0.,.5,vU.y)*smoothstep(1.,.8,vU.y); vec3 c=mix(vec3(.7,1.5,1.7), vec3(1.8,1.05,.24), clamp(uFev,0.,1.)); gl_FragColor=vec4(c*a, a*.55);
-        ${OUT}
+        ${low ? 'gl_FragColor.rgb*=.42; gl_FragColor.a=min(1.,gl_FragColor.a*1.1);' : ''}${OUT}
       }`, { uniforms: A });
 
     /* 泡泡盾：邊緣亮、中間透，表面有六角紋閃過 */
@@ -321,7 +348,7 @@
       varying vec2 vU; varying vec3 vC; varying float vA, vF;
       void main(){ float r=length(vU), n=texture2D(uNoise, vec2(atan(vU.y,vU.x)*${per(4)}, vA*.6)).r, w=mix(.04,.20,vA), e=.93-(n-.5)*.10*(1.-vF);
         float ln=smoothstep(e+.03,e-.01,r)*smoothstep(e-w,e-.02,r), a=clamp(ln+smoothstep(e-.5,e,r)*step(r,e)*.10,0.,1.)*min(1.,vA*1.3); vec3 c=mix(vC,vec3(1.),smoothstep(e-.08,e-.02,r)*.45)*${HDR}; if(a<.004) discard; gl_FragColor=vec4(c*a, a*.55);
-        ${OUT}
+        ${low ? 'gl_FragColor.rgb*=.42; gl_FragColor.a=min(1.,gl_FragColor.a*1.1);' : ''}${OUT}
       }`, deck(4));
     return m;
   };
@@ -333,7 +360,7 @@
   };
   const bill = (w, y0, y1, k) => [[[-w, y0, 0], [w, y0, 0], [-w, y1, 0], [w, y1, 0]], k], disk = (r, y) => [[[-r, y, r], [r, y, r], [-r, y, -r], [r, y, -r]], 1];
   FX.geo = () => {
-    const g = { beam: quads([bill(1.0, .02, 5.4, 0), disk(1.28, .04)]), springBeam: quads([disk(1.62, .03), bill(.62, .5, 3.6, 2)]), goalBeam: quads([bill(1.5, 0, 15, 0)]), halo: new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), shield: new T.SphereGeometry(1.34, 32, 22) };
+    const g = { beam: quads([bill(1.0, .02, 5.4, 0), disk(1.28, .04)]), whaleBeam: quads([disk(1.75, .03), bill(1.25, .02, 9, 0), bill(.72, 2.2, 6.4, 2)]), springBeam: quads([disk(1.62, .03), bill(.62, .5, 3.6, 2)]), goalBeam: quads([bill(1.5, 0, 15, 0)]), halo: new T.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), shield: new T.SphereGeometry(1.34, 32, 22) };
     // 加速水流：貼地一塊，加上兩側矮矮的水簾
     const z0 = 1.9, z1 = -2.5, x = 1.1; g.surge = quads([[[[-x, .035, z0], [x, .035, z0], [-x, .035, z1], [x, .035, z1]], 0], ...[-1, 1].map(s => [[[s * x, .03, z0], [s * (x + .16), .42, z0], [s * x, .03, z1], [s * (x + .16), .42, z1]], 1])]);
     const nu = 28, nv = 18, u = [], idx = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { u.push(i / nu, j / nv); if (i < nu && j < nv) { const a = j * (nu + 1) + i, b = a + nu + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); } }
@@ -351,10 +378,10 @@
   };
 
   /* ───────── 包在螃蟹身上的光環：狂潮、吸珠、泡泡盾、雙倍、慢動作、水流 ───────── */
-  const TN = 24, RIB = [[-.98, .34, .17], [.98, .34, .17], [-.86, 1.16, .10], [.86, 1.16, .10]], KEYS = ['fever', 'magnet', 'bubble', 'double', 'surge', 'slow'];   // 緞帶：[橫向, 高度, 半寬]
+  const TN = 24, RIB = [[-.98, .34, .17], [.98, .34, .17], [-.86, 1.16, .10], [.86, 1.16, .10]], KEYS = ['fever', 'magnet', 'bubble', 'double', 'surge', 'slow', 'ride'];   // 緞帶：[橫向, 高度, 半寬]
   FX.Aura = class {
     constructor(w, geo, mats, model, low) {
-      this.A = mats.A; this.low = low; this.g = new T.Group(); this.g.rotation.order = 'YXZ'; w.scene.add(this.g); this.k = { fever: 0, magnet: 0, bubble: 0, double: 0, surge: 0, slow: 0, mult: 0 };
+      this.A = mats.A; this.low = low; this.g = new T.Group(); this.g.rotation.order = 'YXZ'; w.scene.add(this.g); this.k = { fever: 0, magnet: 0, bubble: 0, double: 0, surge: 0, slow: 0, ride: 0, mult: 0 };
       const add = (geo, mat, order, to = this.g) => { const m = new T.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.visible = false; to.add(m); return m; };
       this.halo = add(geo.halo, mats.halo, 1.3); this.flame = add(geo.flame, mats.flame, 6.4); this.flame2 = add(geo.flame, mats.flame2, 6.3); this.shield = add(geo.shield, mats.shield, 6.6);
       this.stars = [0, 1].map(() => { const m = add(model.star, w.mats.fx, 0); m.frustumCulled = true; return m; });
@@ -368,12 +395,13 @@
     set(o, dt) {
       const k = this.k, A = this.A, t = U.uTime.value, all = this.all;
       for (const n of KEYS) { // 快用完的時候閃爍提醒
-        const v = o[n] || 0, on = v <= 0 ? 0 : n !== 'fever' && n !== 'surge' && v < .16 && Math.sin(t * 16) < 0 ? .35 : 1; k[n] = all ? 1 : damp(k[n], on, n === 'fever' ? 7 : 11, dt);
+        const v = o[n] || 0, on = v <= 0 ? 0 : n === 'fever' || n === 'surge' || n === 'ride' || v > .98 ? 1 : FX.calm ? v : Math.sin(t * (30 - v * 12)) < 0 ? .12 : 1;      // 剩一秒多就開始閃，越閃越快
+        k[n] = all ? 1 : damp(k[n], on, n === 'fever' ? 7 : v > 0 && v < .98 ? 26 : 11, dt);
       }
       k.mult = all ? 1 : damp(k.mult, clamp(((o.mult || 1) - 2) / 6, 0, 1), 5, dt);
-      A.uFev.value = k.fever; A.uMag.value = k.magnet; A.uSlow.value = k.slow; A.uSur.value = k.surge; A.uBub.value = k.bubble; A.uMul.value = k.mult;
-      const v = n => k[n] > .02; this.halo.visible = v('fever') || v('magnet') || v('slow') || v('surge'); this.flame.visible = v('fever'); this.flame2.visible = v('fever') && !this.low || !!all; this.shield.visible = v('bubble'); this.streak.visible = (v('fever') || v('surge')) && !FX.calm || !!all;
-      this.trail.visible = v('fever') || v('surge') || k.mult > .05; for (const s of this.stars) s.visible = v('double');
+      A.uFev.value = k.fever; A.uMag.value = k.magnet; A.uSlow.value = k.slow; A.uSur.value = Math.max(k.surge, k.ride * .8); A.uBub.value = k.bubble; A.uMul.value = k.mult;
+      const v = n => k[n] > .02; this.halo.visible = v('fever') || v('magnet') || v('slow') || v('surge') || v('ride'); this.flame.visible = v('fever'); this.flame2.visible = v('fever') && !this.low || !!all; this.shield.visible = v('bubble'); this.streak.position.y = o.y * .85; this.streak.visible = (v('fever') || v('surge') || v('ride')) && !FX.calm || !!all;
+      this.trail.visible = v('fever') || v('surge') || v('ride') || k.mult > .05; for (const s of this.stars) s.visible = v('double');
       const big = 1 + .42 * k.fever; this.g.position.set(o.x, 0, o.z); this.g.rotation.y = o.yaw; this.flame.position.y = this.flame2.position.y = o.y; this.flame.scale.setScalar(big * 1.02); this.flame2.scale.setScalar(big * 1.06); this.shield.position.y = o.y + .92 * big; this.shield.scale.setScalar(big * (.7 + .3 * k.bubble)); this.halo.position.y = .045;
       if (v('double')) for (let i = 0; i < 2; i++) { const s = this.stars[i], a = t * 3.4 + i * Math.PI; s.position.set(Math.cos(a) * 1.25 * big, o.y + 1.55 * big + Math.sin(t * 5 + i) * .12, Math.sin(a) * .8); s.rotation.set(0, Math.sin(a) * .7, t * 2); s.scale.setScalar(k.double * (1.15 + .2 * Math.sin(a))); }
       if (this.trail.visible) this.ribbon(o, big); else this.fresh = true;
@@ -381,12 +409,72 @@
     ribbon(o, big) {
       const H = this.hist, rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), put = q => { q[0] = o.x; q[1] = o.y; q[2] = o.z; q[3] = rx; q[4] = rz; return q; }, d = Math.hypot(o.x - H[1][0], o.z - H[1][2]);
       if (this.fresh || d > 7) { this.fresh = false; H.forEach(put); } else if (d > .38) H.unshift(put(H.pop())); else put(H[0]);     // d > 7：瞬間移動（重新開始），不要拉出一條長線
-      const p = this.tp.array; let j = 0;
-      for (const [x, y, w] of RIB) for (let i = 0; i < TN; i++) { const q = H[i], ww = w * big * (1 - i / TN * .55); for (let s = -1; s < 2; s += 2) { const c = x * big + s * ww; p[j++] = q[0] + q[3] * c; p[j++] = q[1] * (1 - i / TN) + y * big; p[j++] = q[2] + q[4] * c; } }
+      const p = this.tp.array, wide = 1 + this.k.ride * 1.15, low = 1 - this.k.ride; let j = 0;                  // 騎鯨魚時緞帶從兩邊鰭尖拉出去
+      for (const [x, y, w] of RIB) for (let i = 0; i < TN; i++) { const q = H[i], ww = w * big * (1 - i / TN * .55); for (let s = -1; s < 2; s += 2) { const c = x * big * wide + s * ww; p[j++] = q[0] + q[3] * c; p[j++] = q[1] * (1 - i / TN * low) + y * big * low; p[j++] = q[2] + q[4] * c; } }
       this.tp.needsUpdate = true;
     }
     shift(dx, dz) { for (const q of this.hist) { q[0] -= dx; q[2] -= dz; } }
     clear() { for (const n in this.k) this.k[n] = 0; this.fresh = true; for (const n of ['halo', 'flame', 'flame2', 'shield', 'streak', 'trail']) this[n].visible = false; for (const s of this.stars) s.visible = false; }
+  };
+
+  /* ───────── 騎鯨魚：從路面底下衝上來托住螃蟹，結束後往旁邊潛走 ───────── */
+  const AQUA = C('#5fd8ff'), FOAM = C('#f2ffff');
+  FX.Ride = class {
+    constructor(w, low) {
+      this.w = w; this.low = low; const g = this.g = new T.Group(), k = w.kit, mk = (geo, x, y, z) => { const m = new T.Mesh(geo, w.mats.fx); m.position.set(x, y, z); m.castShadow = !low; g.add(m); return m; };
+      g.rotation.order = 'YXZ'; g.visible = false; w.scene.add(g); mk(k.whale, 0, 0, 0); this.tail = mk(k.whaleTail, 0, -.80, 1.42); this.fins = [-1, 1].map(s => { const m = mk(k.whaleFin, s * 1.02, -1.10, -.35); m.scale.x = s; return m; });
+      this.state = 0; this.t = this.in = this.roll = this.pitch = this.lat = 0; this.last = V(0, 0, 0); this.warm = false;
+    }
+    get on() { return this.state === 1; }
+    step(o, dt) {
+      const w = this.w, g = this.g, L = this.last, rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), R = Math.random, jump = Math.hypot(o.x - L.x, o.z - L.z) > 9;
+      const lat = dt > 0 && !jump ? clamp(((o.x - L.x) * rx + (o.z - L.z) * rz) / dt, -18, 18) : 0, vy = dt > 0 && !jump ? clamp((o.y - L.y) / dt, -20, 24) : 0; L.set(o.x, o.y, o.z); this.lat = damp(this.lat, lat, 14, dt);     // 橫移速度，夥伴也會用到
+      if (this.warm) { g.visible = true; g.position.set(0, 2, -14); return; }
+      if (o.ride > 0 && this.state !== 1) { this.state = 1; this.in = this.t = 0; this.pitch = .7; this.splash(o.x, 0, o.z, 1); } else if (!(o.ride > 0) && this.state === 1) { this.state = 2; this.t = 0; this.wet = false; this.side = w.seaside ? -1 : R() < .5 ? -1 : 1; this.rx = rx; this.rz = rz; this.p0 = g.position.y; }
+      if (!this.state) return; const t = this.t += dt, v = w.vel, tm = U.uTime.value; g.visible = true;
+      if (this.state === 1) {
+        this.in = Math.min(1, this.in + dt / .55); const q = this.in - 1, e = 1 + 2.4 * q * q * q + 1.4 * q * q, end = o.ride < 1 ? 1 - o.ride : 0;                                       // 往上衝過頭一點再托住
+        g.position.set(o.x, o.y + .04 - (1 - e) * 4.6 - end * .10 + Math.sin(tm * 3.1) * .03, o.z); this.roll = damp(this.roll, clamp(-this.lat * .045, -.55, .55), 9, dt); this.pitch = damp(this.pitch, clamp(vy * .055, -.5, .6), 7, dt);
+        g.rotation.set(this.pitch + Math.sin(tm * 2.4) * .035 - end * .12, o.yaw + clamp(-this.lat * .018, -.25, .25), this.roll + (end ? Math.sin(tm * 26) * .03 * end : 0));       // 快結束時抖一抖提醒
+        for (let i = (this.low ? 26 : 60) * dt; i > R(); i--) { const a = (R() - .5) * 1.8, b = 2.9 + R() * .4; w.drop(o.x + rx * a - w.fx.x * b, g.position.y - .1 + R() * .4, o.z + rz * a - w.fx.z * b, v.x * .55 + rx * a, 1.5 + R() * 2, v.z * .55 + rz * a, .07 + R() * .11, .9, w.foamC(), .9, 13); }     // 尾巴灑水
+        if (R() < dt * 16) w.spark(1, o.x + rx * (R() - .5) * 5, g.position.y - 1 + R() * 2, o.z + rz * (R() - .5) * 5, v.x * .4, .5, v.z * .4, .4 + R() * .4, .6, AQUA, 0, .5);
+      } else { // 側翻，甩著尾巴鑽進旁邊的水牆（沙灘就飛回海裡）
+        const k = v.v * 1.06, s = 7 + t * 24; g.position.x += (v.dx * k + this.rx * this.side * s) * dt; g.position.z += (v.dz * k + this.rz * this.side * s) * dt; g.position.y = this.p0 + t * .6 - t * t * 8.5; this.roll = damp(this.roll, -this.side * .8, 6, dt); this.pitch = damp(this.pitch, -.5, 4, dt);
+        g.rotation.set(this.pitch, o.yaw - this.side * Math.min(1.1, t * 1.9), this.roll); if (t > .72 && !this.wet) { this.wet = true; this.splash(g.position.x, g.position.y, g.position.z, .7); } if (t > 1.15) return this.gone();
+      }
+      const f = this.state === 1 ? 5.2 : 11; this.tail.rotation.x = Math.sin(tm * f) * .26 + .10; this.tail.rotation.y = clamp(this.lat * .02, -.3, .3); for (let i = 0; i < 2; i++) this.fins[i].rotation.z = (i ? 1 : -1) * (Math.sin(tm * f - .9) * .34 + .06);
+    }
+    splash(x, y, z, k) {
+      const w = this.w, v = w.vel, R = Math.random, n = this.low ? .5 : 1; w.ring(x, .08, z, '#6fe0ff', 6 * k, 0, .7); w.ring(x, .1, z, '#ffffff', 3.6 * k, 0, .45);
+      for (let i = 0; i < 4; i++) w.burst(x + v.x * i * .03, y + .2 + i * .9, z + v.z * i * .03, { n: 26 * n * k | 0, v: 6.5 - i, up: 9 + i * 1.5, size: .34, life: 1.1, spread: 1.5, vx: v.x * .8, vz: v.z * .8 }); w.burst(x, y + .4, z, { n: 7, v: 4, up: 4, size: 2.6 * k, life: .9, spread: 1.6, a: .45, grav: 4, vx: v.x * .7, vz: v.z * .7 });
+      for (let i = 0; i < 26 * n; i++) { const a = R() * TAU, s = 3 + R() * 5; w.spark(i % 3 ? 3 : 1, x, y + R() * 3, z, Math.cos(a) * s + v.x * .95, 4 + R() * 9, Math.sin(a) * s + v.z * .95, .3 + R() * .5, .6 + R() * .6, i & 1 ? AQUA : FOAM, 8, .8); }
+    }
+    shift(dx, dz) { this.last.x -= dx; this.last.z -= dz; this.g.position.x -= dx; this.g.position.z -= dz; }
+    gone() { this.state = 0; this.wet = false; this.g.visible = false; this.roll = 0; }
+  };
+
+  /* ───────── 夥伴：跟在螃蟹側後方漂浮。模型由 G.models.pets 提供，沒有就什麼都不顯示 ───────── */
+  FX.Pet = class {
+    constructor(w) {
+      this.w = w; this.all = G.models.pets ? G.models.pets(w.mats) : {}; this.g = new T.Group(); this.g.rotation.order = 'YXZ'; w.scene.add(this.g); this.g.visible = false; this.type = null; this.warm = false; this.t = 0; this.side = -1; this.sideK = -1; this.lagX = this.joy = 0; this.y0 = null; this.pop = 0; this.to = V(0, 0, 0); this.x = this.front = this.faceK = this.sx = this.sz = 0; this.parts = {};
+      for (const k in this.all) { const m = this.all[k]; m.visible = false; this.g.add(m); m.traverse(o => { if (o.isMesh) o.castShadow = !w.opt.low; }); this.parts[k] = ['finL', 'finR', 'tail'].map(n => { const o = m.getObjectByName(n); return o && { o, y: o.rotation.y, z: o.rotation.z, s: o.scale.y }; }); }
+    }
+    set(type) { this.type = this.all[type] ? type : null; for (const k in this.all) this.all[k].visible = k === this.type; this.g.visible = !!this.type; this.y0 = null; this.pop = 0; }
+    poke(x, y, z) { if (this.type) { this.to.set(x, y, z); this.pop = 1; } }
+    step(o, dt, lat) {
+      const g = this.g; if (this.warm) { g.visible = true; for (const k in this.all) this.all[k].visible = true; g.position.set(0, 2, -13); return; }
+      if (!this.type) return; const w = this.w, t = this.t += dt, rx = Math.cos(o.yaw), rz = -Math.sin(o.yaw), fv = this.joy = damp(this.joy, o.fever > 0 ? 1 : 0, 5, dt), big = 1 + .42 * fv;
+      if (this.x < -1.4) this.side = 1; else if (this.x > 1.4) this.side = -1; this.sideK = damp(this.sideK, this.side, 4, dt); if (this.y0 === null) this.y0 = o.y; this.y0 = damp(this.y0, o.y, 8, dt); this.lagX = damp(this.lagX, clamp(lat * .085, -1.2, 1.2), 7, dt);
+      const over = 1 - Math.abs(this.sideK), spin = t * 7, cx = this.sideK * 1.28 * big * (1 - fv) + Math.sin(spin) * 1.85 * fv - this.lagX, cz = .55 * (1 - fv) + Math.cos(spin) * .9 * fv + over * .9, y = this.y0 + 1.35 * big + Math.sin(t * 2.6) * .11 + over * .7;
+      g.position.set(o.x + rx * cx - w.fx.x * cz, y, o.z + rz * cx - w.fx.z * cz); let sc = 1.1 + .15 * fv;
+      const face = this.faceK = damp(this.faceK, this.front, 5, dt);                   // 鏡頭在正面（標題、過關跳舞）：飄到殼的上方，臉朝鏡頭，不要疊在大螯上
+      if (face > .01) { g.position.x += (o.x + this.sx * 1.15 - g.position.x) * face; g.position.z += (o.z + this.sz * 1.15 - g.position.z) * face; g.position.y += (this.y0 + 2.75 + Math.sin(t * 2.2) * .14 - g.position.y) * face; sc += .25 * face; }
+      if (this.pop > 0) { this.pop = Math.max(0, this.pop - dt / .55); const q = 1 - this.pop, k = q < .3 ? q / .3 : 1 - Math.pow((q - .3) / .7, 2); g.position.lerp(this.to, k); g.position.y += Math.sin(q * Math.PI) * .6; sc *= 1 + Math.sin(Math.min(1, q * 2.2) * Math.PI) * 1.1; }     // 衝出去，鼓成一大顆再飛回來
+      g.scale.setScalar(sc); g.rotation.set(Math.sin(t * 2.6 + 1) * .08, o.yaw + face * (Math.PI + .35) - this.lagX * .5 + Math.sin(spin) * .5 * fv, -this.lagX * .4 + Math.sin(t * 9) * .18 * fv);
+      const [a, b, c] = this.parts[this.type], f = Math.sin(t * (8 + fv * 8)); if (a) a.o.rotation.z = a.z + f * .4; if (b) b.o.rotation.z = b.z - f * .4; if (c) if (this.type === 'jelly') c.o.scale.y = c.s * (1 + Math.sin(t * 6) * .16); else c.o.rotation.y = c.y + Math.sin(t * 7 + 1) * .3;
+      if (fv > .3 && Math.random() < dt * 14) w.spark(1, g.position.x, g.position.y, g.position.z, w.vel.x * .5, .6, w.vel.z * .5, .3, .5, FOAM, 0, .5);
+    }
+    shift(dx, dz) { this.to.x -= dx; this.to.z -= dz; }
   };
 
   /* ───────── 章魚王 ───────── */
@@ -401,33 +489,35 @@
       this.crown = mk(M.crown, this.head); this.crownAt = [.34, 1.56, -.18]; this.arms = [-1, 1].map(s => { const g = G0(this.body); g.position.set(s * .72, -.55, .34); g.scale.x = s; mk(M.arm, g); return { g, s }; });
       this.legA = [[.42, 1], [-.42, 1], [1.18, .92], [-1.18, .92], [1.95, .84], [-1.95, .84], [Math.PI, .9]];                       // [角度（0 正對玩家）, 大小]
       this.legs = new T.InstancedMesh(M.leg, mt, this.legA.length); this.legs.frustumCulled = false; this.body.add(this.legs);
-      this.off = V(0, 0, -34); this.to = V(0, 0, 0); this.state = 0; this.reset(); this.anim(0, 0);
+      this.off = V(0, 0, -34); this.to = V(0, 0, 0); this.state = 0; this.k = 1; this.f = 34; this.dx = 0; this.dz = -1; this.reset(); this.anim(0, 0);
     }
     // state：0 不在、1 對戰、2 退場、3 被打倒
     reset() { this.t = this.inT = this.hitT = this.downT = this.blink = this.look = this.slam = this.rage = 0; this.hp = 1; this.blinkT = 1.5; this.slamT = 2; this.snap = true; this.splashed = false; this.crown.position.set(...this.crownAt); this.crown.rotation.set(-.22, .2, -.36); this.crown.scale.setScalar(1.06); this.mat.emissiveIntensity = 0; this.mat.color.setRGB(1, 1, 1); this.body.rotation.set(0, 0, 0); this.body.scale.setScalar(1); }
-    show(on) { if (on) { this.reset(); this.state = 1; this.root.visible = true; } else if (this.state === 1) this.state = 2; }
+    show(on) { if (on) { this.reset(); this.state = 1; this.root.visible = true; } else if (this.snap) this.gone(); else if (this.state === 1) this.state = 2; }        // snap：場景剛清掉（重新開始），直接收走不演退場
     gone() { this.state = 0; this.root.visible = false; }
     hit(k) { this.hp = k; this.hitT = 1; this.slamT = Math.max(this.slamT, .8); }
     down() { if (this.state && this.state !== 3) { this.state = 3; this.downT = 0; this.side = Math.random() < .5 ? -1 : 1; this.splashed = false; } }
     get alive() { return this.state === 1; }
     aim(o) { return o.copy(this.root.position); }              // 臉的位置（世界座標），給砲彈瞄準
 
-    // 想去的地方：前方 D 公尺。快到轉角就先繞過去，等於幫玩家指路；岔路要等玩家選了才知道往哪邊
-    goal(run, out, near = 0) {
-      const s = run.seg, D = 33.5 - 3.5 * clamp((run.v - 16) / 16, 0, 1) + Math.sin(this.t * .55) * 1.4 - near, left = s.len - run.s, x = Math.sin(this.t * .8) * .9 - run.x; let y = Y0 + Math.sin(this.t * 1.7) * .4, f = D, g = x;
-      if (left < D - 1) { const e = run.commit ? run.exit(run.commit.dir) : s.exits.length === 1 ? s.exits[0] : null, k = e ? step(31, 9, left) : 0; f = e ? left + 1 - k : Math.max(left + 1, 21); g = e ? e.dir * (D - left) * k + x : x; y = Math.min(y, Math.max(7.4, 4.2 + (f + 6.6) * .33 - 6.4)); }   // 靠近時蹲低一點，頭才不會跑出畫面
-      return out.set(s.dx * f + s.rx * g, y, s.dz * f + s.rz * g);
+    // 想去的地方：鏡頭正前方 D 公尺。路快到底時不能飛進牆裡，就停在牆前，同時按比例縮小、降低，
+    // 畫面上看起來一樣大、一樣高，轉角前後都不會不見。this.k 是縮小的比例
+    goal(run, out, dt, near = 0) {
+      const w = this.w, s = run.seg, v = w.vel, D = 33.5 - 3.5 * clamp((run.v - 16) / 16, 0, 1) + Math.sin(this.t * .55) * 1.4 - near, a = this.snap ? 1 : 1 - Math.exp(-dt * 9.5); this.dx += (v.dx - this.dx) * a; this.dz += (v.dz - this.dz) * a;
+      const h = Math.hypot(this.dx, this.dz) || 1, dx = this.dx / h, dz = this.dz / h, f0 = clamp(s.len - run.s + 2.6, 4.6, D); this.f = this.snap || f0 < this.f ? f0 : this.f + (f0 - this.f) * (1 - Math.exp(-dt * 5));
+      const k = this.k = (this.f + w.camBack) / (D + w.camBack), g = (Math.sin(this.t * .8) * .9 - run.x) * k, y = Y0 + Math.sin(this.t * 1.7) * .4 - ((w.kingScale || 1) - 1) * 11;
+      return out.set(dx * this.f - dz * g, w.camH + (y - w.camH) * k, dz * this.f + dx * g);
     }
     update(dt, run, fx, fz) {
       if (!this.state) return; const w = this.w, r = this.root, o = this.off, v = w.vel, s = run.seg, dry = !!G.ZONES[s.zone].land; this.t += dt; let boom = false;
       if (this.state === 3) { // 打倒：慢下來、打轉，摔進旁邊的水牆；沙灘上沒有牆，就一頭栽進沙裡
-        const q = this.downT += dt, u = clamp((q - .15) / .72, 0, 1), g = this.goal(run, this.to, Math.min(q * 9, 12)), side = this.side * u * u * (dry ? 6.5 : 13), k = 1 - Math.exp(-dt * 6); this.y0 = this.y0 || o.y;
+        const q = this.downT += dt, u = clamp((q - .15) / .72, 0, 1), g = this.goal(run, this.to, dt, Math.min(q * 9, 12)), side = this.side * u * u * (dry ? 6.5 : 13) * Math.max(.5, this.k), k = 1 - Math.exp(-dt * 12); 
         this.sx = (this.sx || 0) + (g.x - (this.sx || 0)) * k; this.sz = (this.sz || 0) + (g.z - (this.sz || 0)) * k; o.set(this.sx + s.rx * side, this.y0 + Math.sin(clamp(q / .87, 0, 1) * Math.PI) * 2.2 - u * u * (dry ? 16 : 7), this.sz + s.rz * side);
         if (u > .72 && !this.splashed) boom = this.splashed = true; if (q > 1.5) return this.gone();
-      } else { const g = this.goal(run, this.to); if (this.snap) { o.copy(g); this.snap = false; } else o.lerp(g, 1 - Math.exp(-dt * 6)); this.sx = o.x; this.sz = o.z; this.y0 = o.y; }
+      } else { o.copy(this.goal(run, this.to, dt)); this.snap = false; this.sx = o.x; this.sz = o.z; this.y0 = o.y; }
       this.inT = this.state === 2 ? this.inT - dt / .8 : Math.min(1, this.inT + dt / 1.25); if (this.inT < 0) return this.gone();
       const q = this.inT - 1, rise = this.state === 3 ? 0 : -(3.2 * q * q * q + 2.2 * q * q) * 20;                          // 從天上落下來，超過一點再彈回去
-      r.position.set(fx + o.x, o.y + rise - ((w.kingScale || 1) - 1) * 11, fz + o.z); r.scale.setScalar(SC * (w.kingScale || 1));
+      r.position.set(fx + o.x, o.y + rise * this.k, fz + o.z); r.scale.setScalar(SC * (w.kingScale || 1) * this.k);
       let d = (Math.atan2(-o.x, -o.z) - r.rotation.y) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; r.rotation.y += d * (this.t <= dt ? 1 : 1 - Math.exp(-dt * 9));
       this.anim(dt, clamp((run.x || 0) / 2.4, -1, 1));
       if (boom) { // 水花和珍珠往路中間噴
@@ -435,7 +525,7 @@
         for (const h of dry ? [.5, 1.5] : [4, 8]) { w.burst(X, h, Z, { n: 45, v: 9, up: dry ? 15 : 10, size: .5, life: 1.4, spread: 2.4, vx: -rx * n + v.x * .5, vz: -rz * n + v.z * .5, col: dry && h < 1 ? '#f0d9a0' : null }); w.burst(X, h, Z, { n: 6, v: 4, up: 4, size: 3.2, life: 1.2, spread: 2, a: .5, grav: 4, vx: v.x * .5, vz: v.z * .5 }); }
         w.jackpot(X, dry ? 2 : 7, Z, 34, -rx, -rz); w.onSplash && w.onSplash();
       }
-      if (this.state === 1 && Math.random() < dt * 14) { const a = Math.random() * TAU; w.drop(r.position.x + Math.cos(a) * 4, r.position.y - 4.5, r.position.z + Math.sin(a) * 3, v.x * .7, -1, v.z * .7, .16 + Math.random() * .12, 1, w.foamC(), .8, 12); }     // 身上一直滴水
+      if (this.state === 1 && Math.random() < dt * 14) { const a = Math.random() * TAU; w.drop(r.position.x + Math.cos(a) * 4 * this.k, r.position.y - 4.5 * this.k, r.position.z + Math.sin(a) * 3 * this.k, v.x * .7, -1, v.z * .7, .16 + Math.random() * .12, 1, w.foamC(), .8, 12); }     // 身上一直滴水
     }
     anim(dt, side) {
       const t = this.t, down = this.state === 3, q = this.downT, b = this.body, h = this.hitT = Math.max(0, this.hitT - dt * 1.7), hurt = h > .25 && !down, mad = this.rage = damp(this.rage, down ? 0 : clamp(1.15 - this.hp, 0, 1), 3, dt), warm = !!this.warm;

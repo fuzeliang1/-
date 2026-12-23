@@ -66,7 +66,7 @@
       this.makeMotes(); this.makeDrops(); this.makeShards(); this.makeFx();
 
       // 海域
-      this.zones = G.ZONES.map(z => ({ ...z, ...Object.fromEntries(['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top'].map(k => [k, C3(z[k])])) }));
+      this.zones = G.ZONES.map(z => ({ ...z, ...Object.fromEntries(['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top'].map(k => [k, C3(z[k])])), sand: C3(z.sand || '#e2d8c6').multiplyScalar(z.sandK || 1), road: C3(z.road || '#ded8cc') }));      // sand／road 是地面材質的顏色，乘在貼圖上；冰原要提亮所以可以超過 1
       this.cur = null; this.bakeEnv(); this.setZone(0, true);
       this.land = G.LAND || {}; if (this.land.init) this.land.init(this);        // 上岸之後的沙灘在 beach.js：共用材質、海平線
     }
@@ -104,10 +104,11 @@
     }
     setZone(i, now) {
       const z = this.zones[i]; this.goal = z; this.goalI = i;
-      if (now || !this.cur) { this.cur = { sunI: z.sunI, hemi: z.hemi, fogD: z.fogD, glow: z.glow, cau: z.cau, stars: z.stars }; for (const k of ['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top']) this.cur[k] = z[k].clone(); this.scene.environment = this.envs[i]; this.envI = i; this.applyZone(); }
+      if (now || !this.cur) { this.cur = { sunI: z.sunI, hemi: z.hemi, fogD: z.fogD, glow: z.glow, cau: z.cau, stars: z.stars }; for (const k of ['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top', 'sand', 'road']) this.cur[k] = z[k].clone(); this.scene.environment = this.envs[i]; this.envI = i; this.applyZone(); }
     }
     applyZone() {
       const c = this.cur; U.uSkyA.value.copy(c.skyA); U.uSkyB.value.copy(c.skyB); U.uSun.value.copy(c.sun).multiplyScalar(c.sunI / 3); U.uDeep.value.copy(c.deep); U.uMid.value.copy(c.mid); U.uTop.value.copy(c.top); U.uFogC.value.copy(c.fog);
+      this.mats.sand.color.copy(c.sand); this.mats.road.color.copy(c.road); this.mats.plaza.color.copy(c.road);
       U.uFogD.value = c.fogD; U.uGlow.value = c.glow; U.uCau.value = c.cau; U.uStars.value = c.stars;
       this.scene.fog.color.copy(c.fog); this.scene.fog.density = c.fogD;
       this.sun.color.copy(c.sun); this.sun.intensity = c.sunI * .82; this.hemi.intensity = c.hemi * .8; this.hemi.color.copy(c.skyB).lerp(c.top, .4); this.hemi.groundColor.copy(c.mid).lerp(_c.set('#c9ad78'), .5);
@@ -177,9 +178,9 @@
 
     /* ── 獎勵特效（模型和材質在 fx.js） ── */
     makeFx() {
-      const sc = this.scene, low = this.opt.low; this.kit = FX.models(); this.kitGeo = FX.geo(); this.shine = FX.mats(this.opt); this.vel = { x: 0, z: 0, v: 0 }; this.dt = 0;
+      const sc = this.scene, low = this.opt.low; this.kit = FX.models(); this.kitGeo = FX.geo(); this.shine = FX.mats(this.opt); this.vel = { x: 0, z: 0, v: 0, dx: 0, dz: -1 }; this.camH = 4.5; this.camBack = 6.8; this.dt = 0;
       this.glit = new FX.Pool(sc, this.shine.glit, low ? 240 : 460, ['aP', 'aV', 'aC', 'aK'], 7.2); this.waves = new FX.Pool(sc, this.shine.wave, 14, ['aP', 'aC', 'aV'], 5.2);
-      this.glow = new FX.Aura(this, this.kitGeo, this.shine, this.kit, low); this.king = new FX.King(this);
+      this.glow = new FX.Aura(this, this.kitGeo, this.shine, this.kit, low); this.king = new FX.King(this); this.fx = { x: 0, z: -1 }; this.whale = new FX.Ride(this, low); this.pet = new FX.Pet(this);
       this.shots = Array.from({ length: 3 }, () => { const m = new T.Mesh(this.kit.ammo, this.mats.fx); m.visible = false; m.frustumCulled = false; sc.add(m); return { m, t: 0, from: new T.Vector3(), on: false, done: null }; });
     }
     // 丟一顆碎光。kind：0 彩紙、1 四芒星、2 珍珠、3 光點；wait 是幾秒後才出現
@@ -188,9 +189,10 @@
       c[k] = col.r; c[k + 1] = col.g; c[k + 2] = col.b; c[k + 3] = size; q[k] = kind; q[k + 1] = 2 + Math.random() * 7; q[k + 2] = grav; q[k + 3] = drag;
     }
     // 貼地擴散的震波環；螃蟹在跑，環也跟著往前飄一點才不會一下就被甩到鏡頭後面。face：面向鏡頭
-    ring(x, y, z, col, r = 3, face = 0, life = .55) { const c = _c.set(col), v = this.vel, t = U.uTime.value, k = this.waves.next(t + life), [p, q, e] = this.waves.arr; p[k] = x; p[k + 1] = y; p[k + 2] = z; p[k + 3] = t; q[k] = c.r; q[k + 1] = c.g; q[k + 2] = c.b; q[k + 3] = r; e[k] = v.x * .72; e[k + 1] = v.z * .72; e[k + 2] = face; e[k + 3] = life; }
+    ring(x, y, z, col, r = 3, face = 0, life = .55) { const c = _c.set(col).multiplyScalar(this.run && (this.run.fever > 0 || this.run.ride > 0) ? .5 : 1), v = this.vel, t = U.uTime.value, k = this.waves.next(t + life), [p, q, e] = this.waves.arr; p[k] = x; p[k + 1] = y; p[k + 2] = z; p[k + 3] = t; q[k] = c.r; q[k + 1] = c.g; q[k + 2] = c.b; q[k + 3] = r; e[k] = v.x * .72; e[k + 1] = v.z * .72; e[k + 2] = face; e[k + 3] = life; }
     // 撿到東西：光環、星芒和彩色光點一起炸開，跟著螃蟹往前
     pickup(kind, type, x, y, z, col) {
+      if (type === 'bubble' && this.run && !(this.run.pow.bubble > 0)) return this.popShield(x, y, z);
       const c = C3(col || (G.POWERS[type] ? G.POWERS[type].color : '#ffd257')), white = C3('#fff6d8'), big = kind === 'pearl' ? .7 : kind === 'chest' ? 1.25 : 1, v = this.vel, R = Math.random, n = Math.round((this.opt.low ? 9 : 17) * big);
       this.ring(x, y, z, c, 2.3 * big, 1, .42); this.ring(x, .06, z, c, 3.4 * big, 0, .6); if (kind !== 'pearl') this.ring(x, y, z, white, 1.5, 1, .3);
       for (let i = 0; i < n; i++) {
@@ -199,6 +201,12 @@
         this.spark(3, x, y, z, Math.cos(a + .2) * sp * .6 + v.x, 1 + R() * 5, Math.sin(a + .2) * sp * .6 + v.z, .22 + R() * .2, .5 + R() * .5, c, 9, 1.0);
       }
       if (kind === 'chest' || kind === 'pearl') for (let i = 0; i < (kind === 'chest' ? 12 : 5); i++) { const a = R() * TAU; this.spark(2, x, y, z, Math.cos(a) * 3 + v.x, 5 + R() * 4, Math.sin(a) * 3 + v.z, .26, 1, C3('#ffc65a'), 18, .3); }
+    }
+    // 泡泡盾擋下撞擊：整顆破掉，薄膜碎片和水珠往外炸，螃蟹身上的泡泡立刻不見
+    popShield(x, y, z) {
+      const R = Math.random, v = this.vel, a = C3('#7fe6ff'), b = C3('#ffffff'), n = this.opt.low ? 16 : 34; this.glow.k.bubble = 0; this.ring(x, y, z, '#ffffff', 4.2, 1, .34); this.ring(x, y, z, '#4fd0ff', 3.2, 1, .5); this.ring(x, .06, z, '#4fd0ff', 5, 0, .55);
+      for (let i = 0; i < n; i++) { const u = R() * TAU, e = R() * 2 - 1, h = Math.sqrt(1 - e * e), dx = Math.cos(u) * h, dz = Math.sin(u) * h, s = 5 + R() * 5; this.spark(i % 3 ? 0 : 1, x + dx * 1.3, y + e * 1.3, z + dz * 1.3, dx * s + v.x * .8, e * s + 2, dz * s + v.z * .8, .22 + R() * .3, .5 + R() * .4, i & 1 ? a : b, 7, 1.6); }
+      this.burst(x, y, z, { n: 40, v: 8, up: 3, size: .24, life: .7, spread: 1.6, vx: v.x * .7, vz: v.z * .7 });
     }
     // 珍珠大噴發：打倒章魚王時從水牆噴回路上
     jackpot(x, y, z, n, dx, dz) { const c = C3('#ffc65a'), v = this.vel, R = Math.random; for (let i = 0; i < n; i++) this.spark(2, x + (R() - .5) * 2, y + R() * 3, z + (R() - .5) * 2, dx * (3 + R() * 7) + (R() - .5) * 5 + v.x * .5, 5 + R() * 9, dz * (3 + R() * 7) + (R() - .5) * 5 + v.z * .5, .3 + R() * .16, 1.8 + R() * .6, c, 16, .4, R() * .3); }
@@ -212,11 +220,14 @@
         if (i % 4 === 0) this.spark(2, X, y, Z, vx, up * .85, vz, .3, 1.5, pearl, 17, .2, wait); if (i % 4 === 1) this.spark(1, X, y + 1 + R() * 3, Z, vx, up * .5, vz, .5 + R() * .5, .7, gold, 3, 1, wait);
       }
     }
-    aura(st) { this.glow.set(st, this.dt); }
+    // 每格由主程式呼叫：螃蟹的位置和身上的各種狀態。鯨魚和夥伴也跟著這個位置走
+    aura(st) { const dt = this.dt; this.fx.x = -Math.sin(st.yaw); this.fx.z = -Math.cos(st.yaw); this.glow.set(st, dt); this.whale.step(st, dt); this.pet.step(st, dt, this.whale.lat); }
+    setPet(type) { this.pet.set(type); }
+    petPop(o) { for (const v of this.views.values()) if (v.obs.has(o)) { const [x, y, z] = v.at((o.x0 + o.x1) / 2, .9, o.s0); this.pet.poke(x, y, z); this.ring(x, y, z, '#ffd257', 2.4, 1, .4); } }
 
     /* ── 章魚王 ── */
     boss(on) { this.king.show(on); }
-    bossHit(k) { const q = this.king; if (!q.state) return; q.hit(k); const p = q.aim(_v), c = C3('#ff8a1c'), w = C3('#fff2b0'), R = Math.random; this.ring(p.x, p.y, p.z, '#ffb030', 8, 1, .5); this.ring(p.x, p.y, p.z, '#ffffff', 5, 1, .32); for (let i = 0; i < (this.opt.low ? 14 : 30); i++) { const a = R() * TAU, s = 6 + R() * 10; this.spark(i & 1 ? 1 : 3, p.x, p.y, p.z + 0, Math.cos(a) * s + this.vel.x, Math.sin(a) * s, (R() - .5) * 6 + this.vel.z, .9 + R() * .9, .5 + R() * .4, i % 3 ? c : w, 4, 2); } this.burst(p.x, p.y, p.z, { n: 22, v: 9, up: 6, size: .45, life: .8, spread: 2, vx: this.vel.x, vz: this.vel.z, col: '#5a1238' }); }
+    bossHit(k) { const q = this.king; if (!q.state) return; q.hit(k); const p = q.aim(_v), c = C3('#ff8a1c'), w = C3('#fff2b0'), R = Math.random; this.ring(p.x, p.y, p.z, '#ffb030', 8 * q.k, 1, .5); this.ring(p.x, p.y, p.z, '#ffffff', 5 * q.k, 1, .32); for (let i = 0; i < (this.opt.low ? 14 : 30); i++) { const a = R() * TAU, s = 6 + R() * 10; this.spark(i & 1 ? 1 : 3, p.x, p.y, p.z + 0, Math.cos(a) * s + this.vel.x, Math.sin(a) * s, (R() - .5) * 6 + this.vel.z, .9 + R() * .9, .5 + R() * .4, i % 3 ? c : w, 4, 2); } this.burst(p.x, p.y, p.z, { n: 22, v: 9, up: 6, size: .45, life: .8, spread: 2, vx: this.vel.x, vz: this.vel.z, col: '#5a1238' }); }
     bossDown() { const q = this.king; if (!q.state) return; this.bossHit(0); q.down(); }
     // 海膽砲彈：從螃蟹拋向章魚王，尾巴拖著火花；沒有頭目就直接算命中
     shoot(x, y, z, done) {
@@ -250,25 +261,28 @@
       for (const v of this.views.values()) v.place();
       for (let i = 0; i < this.dropN; i++) { this.dPos.array[i * 4] -= dx; this.dPos.array[i * 4 + 2] -= dz; }
       for (const s of this.shard) { s.x -= dx; s.z -= dz; }
-      this.glit.shift(dx, dz); this.waves.shift(dx, dz); this.glow.shift(dx, dz); for (const q of this.shots) { q.from.x -= dx; q.from.z -= dz; }
+      this.glit.shift(dx, dz); this.waves.shift(dx, dz); this.glow.shift(dx, dz); this.whale.shift(dx, dz); this.pet.shift(dx, dz); for (const q of this.shots) { q.from.x -= dx; q.from.z -= dz; }
       return { dx, dz };
     }
     // 開場前把頭目、光環、碎光全部亮一次，讓顯示卡先編好著色器；道具、彈床、終點由假路段負責
     warmFx() {
-      this.hold = true; this.glow.all = this.king.warm = true; this.aura({ x: 0, y: 0, z: -14, yaw: 0, mult: 8 }); this.king.show(true); this.pickup('power', 'magnet', 0, 1, -14); this.fountain(0, 0, -20); for (const q of this.shots) { q.m.visible = true; q.m.position.set(0, 3, -16); }
+      this.hold = true; this.glow.all = this.king.warm = this.whale.warm = this.pet.warm = true; this.aura({ x: 0, y: 0, z: -14, yaw: 0, mult: 8 }); this.king.show(true); this.pickup('power', 'magnet', 0, 1, -14); this.fountain(0, 0, -20); for (const q of this.shots) { q.m.visible = true; q.m.position.set(0, 3, -16); }
+      this.fork = new T.Group(); this.fork.add(new T.Mesh(this.geo.bubble, this.sea.bubble), new T.Mesh(this.geo.pearl, this.mats.pearl)); this.fork.position.set(0, 3, -12); this.scene.add(this.fork);      // 岔路預告用的泡泡和單顆珍珠
       if (this.land.warm) this.land.warm(this, true);
     }
     coolFx() {
       const kept = new Set(); for (const v of this.views.values()) v.own = v.own.filter(m => !m.isShaderMaterial || kept.has(m.fragmentShader) || !kept.add(m.fragmentShader));     // 魚群、水柱這些每段路各一份的材質留一份不收，程式才不會被顯示卡丟掉又重編
-      this.hold = this.glow.all = this.king.warm = false; this.calmDown(); if (this.land.warm) this.land.warm(this, false); }
-    calmDown() { this.glow.clear(); this.king.gone(); this.glit.clear(); this.waves.clear(); for (const q of this.shots) { q.on = q.m.visible = false; q.done = null; } }
-    clear() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.prev = null; this.base = { x: 0, z: 0 }; this.calmDown(); }
+      if (this.fork) { this.scene.remove(this.fork); this.fork = null; }
+      this.hold = this.glow.all = this.king.warm = this.whale.warm = this.pet.warm = false; this.pet.set(this.pet.type); this.calmDown(); if (this.land.warm) this.land.warm(this, false); }
+    calmDown(keep) { this.glow.clear(); this.whale.gone(); if (keep) this.king.snap = true; else this.king.gone();      // 清路段時頭目留著，由 boss(false) 決定牠何時走
+      this.glit.clear(); this.waves.clear(); for (const q of this.shots) { q.on = q.m.visible = false; q.done = null; } }
+    clear() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.prev = null; this.base = { x: 0, z: 0 }; this.calmDown(true); }
 
     update(dt, run, cam, focus) {
       if (this.opt.low && !this.hot) { this.hot = true; this.renderer.compile(this.scene, cam); }   // 著色器一次全部送出去編譯，比邊畫邊編快
-      U.uTime.value += dt; this.dt = dt; const V = this.vel; V.v = run.v || 0; V.x = focus.dx * V.v; V.z = focus.dz * V.v; this.kingScale = 1 + .12 * clamp((1.25 - cam.aspect) / .75, 0, 1);      // 直式畫面視野高，頭目放大一點
+      U.uTime.value += dt; this.dt = dt; const V = this.vel; V.v = run.v || 0; V.x = focus.dx * V.v; V.z = focus.dz * V.v; V.dx = focus.dx; V.dz = focus.dz; this.run = run; this.pet.x = run.x || 0; { const e = cam.matrixWorld.elements; this.pet.front = -(e[8] * focus.dx + e[10] * focus.dz) < -.2 ? 1 : 0; this.pet.sx = e[0]; this.pet.sz = e[2]; } this.seaside = !!(run.seg && G.ZONES[run.seg.zone].land); if (!run.won) { this.camH = cam.position.y; this.camBack = clamp(Math.hypot(cam.position.x - focus.x, cam.position.z - focus.z), 5, 9.5); } this.kingScale = 1 + .12 * clamp((1.25 - cam.aspect) / .75, 0, 1);      // 直式畫面視野高，頭目放大一點
       const c = this.cur, g = this.goal, k = 1 - Math.exp(-dt * .9);
-      for (const n of ['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top']) c[n].lerp(g[n], k);
+      for (const n of ['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top', 'sand', 'road']) c[n].lerp(g[n], k);
       for (const n of ['sunI', 'hemi', 'fogD', 'glow', 'cau', 'stars']) c[n] += (g[n] - c[n]) * k;
       if (this.envI !== this.goalI && Math.abs(c.sunI - g.sunI) + c.sun.r - g.sun.r < .9) { this.scene.environment = this.envs[this.goalI]; this.envI = this.goalI; }
       this.applyZone(); if (this.opt.low) this.plainMood(run);
@@ -445,7 +459,7 @@
     decor() {
       const { w, R, seg } = this, D = DECOR[this.zone] || DECOR.reef, sets = {}, total = D.side.reduce((a, d) => a + d[1], 0), lo = w.opt.low ? .55 : 1;
       const cutAt = s => seg.gaps.some(g => g.full && s > g.s0 - .8 && s < g.s1 + .8) || seg.obs.some(o => o.type.startsWith('jet') && s > o.s0 - 2.4 && s < o.s1 + 1);
-      const tall = { kelp: 1, fan: 1, coralB: 1 };
+      const tall = { kelp: 1, fan: 1, coralB: 1, icespike: 1, frostkelp: 1, glowcrystal: 1, bigshroom: 1, smoker: 1, basalt: 1, redpost: 1, stonelamp: 1 };
       for (const sd of [-1, 1]) for (let s = this.first ? .5 : this.s0 + 1; s < this.s1 - .6; s += (.42 + R() * .62) / (D.n * lo)) {
         if (cutAt(s) || seg.goal && Math.abs(s - seg.goal) < 1.1) continue;
         let r = R() * total, d = D.side[0]; for (const q of D.side) if ((r -= q[1]) <= 0) { d = q; break; }
@@ -455,13 +469,14 @@
         (sets[d[0]] = sets[d[0]] || []).push(compose(sd * ax, this.hill(ax, s, sd) - .05, -s, (R() - .5) * .2, d[0] === 'fan' ? sd * .5 + (R() - .5) : R() * TAU, -sd * R() * .16, sc).clone());
       }
       for (const k in sets) this.inst(w.models.decor[k], w.mats.matte, sets[k], { recv: true, cast: !w.opt.phone && (k === 'barrel' || k === 'jar' || k === 'stones') });
-      this.over = seg.goal ? [seg.goal] : [];
+      this.over = seg.goal ? [seg.goal] : []; this.tops = [];                                    // tops：騎鯨魚時要讓開的大型佈景
+      const top = (k, m) => this.tops.push({ m, y: m.position.y, s: -m.position.z, d: /lantern|web|vine/.test(k) ? 13 : -15, k: 0 });
       let s = this.s0 + (this.first ? 46 : 16) + R() * 14; if (w.bossy) s = 1e9;                    // 頭目關頭頂留空給章魚王
       while (s < this.s1 - 8) {
         if (seg.goal && s > seg.goal - 26 && s < seg.goal + 46) { s = seg.goal + 46; continue; }          // 終點拱門前後也留空，遠遠就看得到
         const k = D.over[R() * D.over.length | 0];
-        if (k === 'cage') { for (let i = 0; i < 4; i++) if (s + i * 4.2 < this.s1 - 3) this.mesh(w.models.decor.cage, w.mats.matte, { p: [0, 0, -(s + i * 4.2)], r: [0, R() < .5 ? Math.PI : 0, (R() - .5) * .05], s: 1 - i * .02, cast: !w.opt.phone, recv: true }); this.over.push(s + 6.3); s += 16; }
-        else if (!cutAt(s)) this.over.push(s), this.mesh(w.models.decor[k], w.mats.matte, { p: [0, k === 'lantern' ? 1.6 : 0, -s], r: [0, k === 'wreck' ? 0 : R() < .5 ? Math.PI : 0, 0], cast: !w.opt.phone && k !== 'lantern', recv: k === 'arch' });
+        if (k === 'cage') { for (let i = 0; i < 4; i++) if (s + i * 4.2 < this.s1 - 3) top(k, this.mesh(w.models.decor.cage, w.mats.matte, { p: [0, 0, -(s + i * 4.2)], r: [0, R() < .5 ? Math.PI : 0, (R() - .5) * .05], s: 1 - i * .02, cast: !w.opt.phone, recv: true })); this.over.push(s + 6.3); s += 16; }
+        else if (!cutAt(s)) this.over.push(s), top(k, this.mesh(w.models.decor[k], w.mats.matte, { p: [0, k === 'lantern' ? 1.6 : 0, -s], r: [0, k === 'wreck' ? 0 : R() < .5 ? Math.PI : 0, 0], cast: !w.opt.phone && k !== 'lantern', recv: k === 'arch' }));
         s += (k === 'lantern' ? 14 : 34) + R() * 24;
       }
     }
@@ -492,7 +507,7 @@
         const at = spots[R() * spots.length | 0], b = beast('whale', 1, 0), sd = R() < .5 ? -1 : 1; b.visible = false; b.castShadow = !w.opt.phone; b.rotation.order = 'YXZ'; b.scale.setScalar(.92);
         let t0 = -1;
         this.leap = { tick: (t, dt, run) => {
-          if (t0 < 0) { if (run.seg === seg && run.s > at - run.v * 2.9 - 6) { t0 = 0; b.visible = true; w.onLeap && w.onLeap(); } else return; }
+          if (t0 < 0) { if (run.seg === seg && !w.whale.on && run.s > at - run.v * 2.9 - 6) { t0 = 0; b.visible = true; w.onLeap && w.onLeap(); } else return; }
           const p0 = t0 / 2.7; t0 += dt; const p = t0 / 2.7; if (p > 1) { b.visible = false; return; }
           const x = -sd * (W + 8.5) + sd * (2 * W + 17) * p, y = -1.5 + 4 * 12.2 * p * (1 - p), vy = 4 * 12.2 * (1 - 2 * p), vx = 2 * W + 17;
           b.position.set(x, y, -at); b.rotation.set(Math.atan2(vy, vx), -sd * Math.PI / 2, 0);
@@ -581,6 +596,7 @@
         else if (p.pull && near) { const k = clamp(p.pull / .26, 0, 1), f = k * k, sc = big ? 2.2 - f * 1.2 : 1; m = compose(p.x + (run.x - p.x) * f, p.y + (run.y + .8 - p.y) * f, -(p.s + (run.s - p.s) * f), 0, 0, 0, sc); e.t0 = 0; }
         else if (e.t0) { // 剛出現的：從地上彈起來，超過一點再縮回來
           const u = (t - e.t0) / .34; if (u < 0) continue; const k = Math.min(1, u), q = k - 1, sc = 1 + 2.7 * q * q * q + 1.7 * q * q; m = compose(p.x, p.y + Math.sin(k * Math.PI) * .75 - .4 * (1 - k), -p.s, 0, 0, 0, Math.max(0, sc) * (big ? 2.2 : 1)); if (u >= 1) e.t0 = 0;
+        } else if (near && (big || p.y > 2.4) && p.s < run.s - .6) { const q = (run.s - .6 - p.s) / 2.4; m = q > 1 ? HIDE : compose(p.x, p.y, -p.s, 0, 0, 0, (big ? 2.2 : 1) * (1 - q)); if (q > 1) e.on = false;      // 漏掉的從鏡頭旁飛過時縮小，不會變成一顆大球擋住畫面
         } else if (big) { const d = p.s - run.s; if (near ? d > -4 && d < 70 : p.s < 60) { m = compose(p.x, p.y + .12 + Math.sin(t * 2.4 + p.s) * .13, -p.s, 0, 0, 0, 2.2 + Math.sin(t * 5 + p.s) * .10); if (d < 45 && Math.random() < dt * 2.5) { const [X, Y, Z] = this.at(p.x + (Math.random() - .5) * .8, p.y + (Math.random() - .3) * .8, p.s - .3); this.w.spark(1, X, Y, Z, 0, .4, 0, .6, .45, SPARK); } } }
         if (m) { e.q.m.setMatrixAt(e.k, m); e.q.m.instanceMatrix.needsUpdate = true; }
       }
@@ -610,17 +626,22 @@
     /* 地上的機關：水母彈床、加速水流 */
     pad(p) {
       const w = this.w, g = new T.Group(), v = { p, g, q: 1, qv: 0 }; g.position.set(p.x, 0, -p.s); this.g.add(g);
-      if (p.type === 'spring') { v.m = this.mesh(w.kit.spring, w.mats.fx, { to: g, cast: true, recv: true }); this.mesh(w.kitGeo.springBeam, w.shine.beam.spring, { to: g, order: 5 }); } else this.mesh(w.kitGeo.surge, w.shine.surge, { to: g, order: 1.15 });
+      if (p.type === 'spring') { v.m = this.mesh(w.kit.spring, w.mats.fx, { to: g, cast: true, recv: true }); this.mesh(w.kitGeo.springBeam, w.shine.beam.spring, { to: g, order: 5 }); } else if (p.type === 'whale') { this.mesh(w.kit.pool, w.mats.fx, { to: g, recv: true }); v.tail = this.mesh(w.kit.whaleTail, w.mats.fx, { to: g, p: [0, -.35, .15], s: .82, cast: true }); v.tail.rotation.order = 'YXZ'; this.mesh(w.kitGeo.whaleBeam, w.shine.beam.whale, { to: g, order: 5 }); } else this.mesh(w.kitGeo.surge, w.shine.surge, { to: g, order: 1.15 });
       return v;
     }
     stepPad(v, t, dt) {
-      if (v.p.used && !v.hit) { v.hit = true; if (v.m) { v.q = .3; v.qv = 7; } const [x, , z] = this.at(v.p.x, 0, v.p.s); this.w.ring(x, .1, z, v.m ? '#ff7fb8' : '#6fe8ff', v.m ? 3.6 : 3, 0, .5); }
+      if (v.p.off) { v.g.visible = false; return; }
+      if (v.p.used && !v.hit) { v.hit = true; if (v.m) { v.q = .3; v.qv = 7; } const [x, , z] = this.at(v.p.x, 0, v.p.s); if (!v.tail) this.w.ring(x, .1, z, v.m ? '#ff7fb8' : '#6fe8ff', v.m ? 3.6 : 3, 0, .5); }
+      if (v.tail) { // 尾巴豎出水面左右招手，旁邊冒水柱
+        const d = v.p.s, a = t * 3.2 + d; v.g.scale.setScalar(v.hit ? Math.max(.001, v.g.scale.x - dt * 5) : 1 + Math.sin(t * 4) * .05); v.tail.rotation.set(-1.42 + Math.sin(a * 2) * .12, Math.sin(a) * .5, Math.sin(a) * .34); v.tail.position.y = -.35 + Math.abs(Math.sin(a)) * .22;
+        if (!v.hit && Math.random() < dt * 34) { const q = Math.random() * TAU, [x, , z] = this.at(v.p.x + Math.cos(q) * .85, 0, d + Math.sin(q) * .85); this.w.drop(x, .1, z, (Math.random() - .5) * 1.2, 5 + Math.random() * 2.6, (Math.random() - .5) * 1.2, .10 + Math.random() * .12, .95, this.w.foamC(), .9, 12); } return;
+      }
       if (!v.m) return; const h = Math.min(dt, .03); v.qv += ((1 - v.q) * 260 - v.qv * 7) * h; v.q = clamp(v.q + v.qv * h, .25, 1.9); const y = v.q * (1 + Math.sin(t * 3.4 + v.p.s) * .07), x = 1 / Math.sqrt(Math.max(.4, y)); v.m.scale.set(x, y, x);      // 踩下去壓扁，再晃個幾下
     }
 
     /* 終點拱門、格子地線、兩隻招手的大螯 */
     finish(s) {
-      const w = this.w, g = new T.Group(); g.position.set(0, 0, -s); this.g.add(g); this.mesh(w.kit.goal, w.mats.fx, { to: g, cast: !w.opt.phone, recv: true });
+      const w = this.w, g = this.gate = new T.Group(); g.position.set(0, 0, -s); this.g.add(g); this.mesh(w.kit.goal, w.mats.fx, { to: g, cast: !w.opt.phone, recv: true });
       const hands = [-1, 1].map(sd => { const m = this.mesh(w.kit.wave, w.mats.fx, { to: g, p: [sd * 5.35, 8.0, .2], s: [sd * 1.05, 1.05, 1.05], cast: false }); this.mesh(w.kitGeo.goalBeam, w.shine.beam.goal, { to: g, p: [sd * 5.0, 0, -.6], order: 5 }); return m; });
       this.live.push({ tick: t => hands.forEach((m, i) => { m.rotation.z = (i ? -1 : 1) * (.25 + Math.sin(t * 5.2 + i * .9) * .42); m.position.y = 8.0 + Math.abs(Math.sin(t * 2.6)) * .18; }) });
     }
@@ -634,6 +655,10 @@
       const near = run.seg === seg;
       for (const [o, g] of this.obs) if (g.tick && (near || o.s0 < 60)) g.tick(t, dt, run);
       this.stepPearls(t, dt, run, near);
+      const fly = run.ride > 0; if (this.tops) for (const e of this.tops) { // 石拱沉下去、燈籠升上去；降落後近的那幾座等跑過去再回來
+        const d = e.s - run.s, want = fly || near && e.k > .4 && d < 28 && d > -10 ? 1 : 0; if (e.k === want) continue; e.k += clamp(want - e.k, -dt * 1.6, dt * 2.4); if (Math.abs(e.k - want) < .002) e.k = want; e.m.position.y = e.y + e.d * e.k * e.k * (3 - 2 * e.k); e.m.visible = e.k < 1;
+      }
+      if (this.gate) { const past = near && run.s > seg.goal - 1.5 && run.s < seg.goal + 14; this.high = past && (fly || this.high); this.gate.visible = !this.high; }            // 飛過終點時別讓布條穿過鏡頭
       for (let i = this.items.length; i < seg.items.length; i++) this.item(seg.items[i]);
       for (const v of this.items) this.stepItem(v, t, dt, run, near);
       for (const v of this.pads) this.stepPad(v, t, dt);

@@ -131,7 +131,7 @@
       this.tutorial = !!o.tutorial;
       this.lastPat = null; this.stage = o.stage || null; this.got = [0, 0, 0, 0]; this.li = 0; this.dry = {}; this.noGap = -1;
       // 哪些玩法會出現：關卡自己有一張表；無盡模式全開；教學段什麼都不加
-      this.has = this.stage ? { ...this.stage.has, boss: this.stage.boss } : { spring: 1, power: 1, letter: 1, puffer: 1, surge: 1, chest: 1, slider: 1 };
+      this.has = this.stage ? { ...this.stage.has, boss: this.stage.boss } : { spring: 1, whale: 1, power: 1, letter: 1, puffer: 1, surge: 1, chest: 1, slider: 1 };
       this.mods = this.stage ? this.stage.mods : []; this.focus = this.stage ? this.stage.focus : [];   // focus：這一關的主角，要多出現
       if (o.letters) this.got = [...o.letters];                             // 上一局收集到一半的字接著集
       this.first = this.make({ h: 0, ox: 0, oz: 0, d0: 0, inDir: 0, turns: [],
@@ -360,6 +360,11 @@
       if (has.boss) for (let n = 0; n < 2; n++) give('ammo', 'ammo');
       if (has.power && R() < (this.dry.power = (this.dry.power || 0) + .3)) { if (give('power', this.pick(Object.keys(G.POWERS)))) this.dry.power = 0; }
       if (has.letter) for (let n = R() < (this.stage ? .8 : .6) ? 1 : 0; n > 0; n--) { let k = 0; while (this.got[this.li % 4] && k++ < 4) this.li++; if (k < 4 && give('letter', 'L' + this.li % 4)) this.li++; }
+      // 鯨魚：用另一組亂數決定，才不會動到整條路線的排法
+      const Q = G.rng(seg.seed ^ 0x5a5a), free = seg.slots.filter(q => !q.used && q.s > 12 && q.s < seg.len * .7);
+      if (has.whale && !has.boss && seg.id > 1 && !seg.goal && free.length > 1 && seg.id - (this.whaleAt ?? -1) > 2 && (this.focus.includes('whale') || Q() < .45)) {
+        const q = free[Q() * free.length | 0]; q.used = true; this.whaleAt = seg.id; seg.pads.push({ type: 'whale', s: q.s, x: G.laneX(q.lane), lane: q.lane, used: 0 });
+      }
       if (has.chest && R() < (this.dry.chest = (this.dry.chest || 0) + .2)) { if (give('chest', 'chest')) this.dry.chest = 0; }
     }
 
@@ -367,6 +372,13 @@
       slot.used = true; const it = { kind, type, s: slot.s, x: G.laneX(slot.lane), y: 1.0, got: 0 };
       seg.items.push(it); for (const p of seg.pearls) if (Math.abs(p.s - it.s) < 1.7 && Math.abs(p.x - it.x) < 1.2) p.got = 1;
       return it;
+    }
+
+    // 騎鯨魚時的空中珍珠：直線、斜線、蛇形輪流，中間夾大珍珠
+    sky(seg, s, m) {
+      const a = Math.max(-C.W, s), b = Math.min((seg.goal || 1e9) - 2, seg.len, s + m); let i = 0;
+      for (let q = a; q < b; q += 1.7, i++) { const w = seg.d0 + q, k = Math.floor(w / 34) % 3, x = k === 0 ? Math.sin(w * .16) * C.LANE : k === 1 ? C.LANE * (Math.floor(w / 11) % 3 - 1) : Math.cos(w * .09) * C.LANE; seg.pearls.push({ s: q, x, y: C.RIDE_Y + .7, got: 0, big: i % 11 === 10 ? 1 : 0, fever: 1 }); }
+      return Math.max(0, m - (seg.len - s));
     }
 
     // 狂潮：從 s 開始往前 m 公尺，鋪一條左右擺動的珍珠大道

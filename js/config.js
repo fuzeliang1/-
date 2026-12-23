@@ -35,6 +35,9 @@ G.CFG = {
   SPRING_K: 1.75,     // 彈床初速是普通跳的幾倍
   SURGE_T: 1.25,      // 加速水流持續幾秒
 
+  // 騎鯨魚：在 RIDE_Y 公尺高的地方飛 RIDE_T 秒
+  RIDE_T: 6, RIDE_Y: 5,
+
   // 連擊：累積到這些點數就升一級倍率（×1～×8）；幾秒沒有新動作就掉一級
   COMBO: [0, 12, 30, 55, 90, 135, 190, 260], COMBO_T: 3,
   // 狂潮：集滿就發動，持續 FEVER_T 秒，一路撞碎、珍珠自動飛來、分數兩倍
@@ -61,6 +64,20 @@ G.POWERS = {
   double: { name: '雙倍海星', tag: '分數兩倍',     t: 10, up: 1.5, color: '#ffc21a' },
   bubble: { name: '泡泡盾',   tag: '擋一次撞擊',   t: 20, up: 4,   color: '#6fe3ff' },
   slow:   { name: '慢慢沙漏', tag: '時間變慢',     t: 6,  up: 1,   color: '#b48bff' },
+};
+/* 夥伴：跟在旁邊的小傢伙，一次帶一隻 */
+G.PETS = {
+  seahorse: { name: '小海馬', tag: '順手撿',   desc: '旁邊車道的珍珠也會幫你撿。',       price: 400 },
+  turtle:   { name: '小海龜', tag: '開局護盾', desc: '每一局一開始就送一個泡泡盾。',     price: 800 },
+  jelly:    { name: '小水母', tag: '連擊更久', desc: '連擊比較不會斷。',                 price: 1200 },
+  ray:      { name: '小魟魚', tag: '狂潮加快', desc: '狂潮多集三成。',                   price: 1800 },
+  puffy:    { name: '小河豚', tag: '幫忙開路', desc: '每隔十秒，幫你撞碎眼前的障礙。',   price: 2600 },
+};
+/* 帽子：只是好看。stars 是總星數到了就送，price 是用珍珠買 */
+G.HATS = {
+  straw:  { name: '草帽',     stars: 5 },  flower: { name: '花環',   price: 300 }, party: { name: '派對帽', stars: 20 },
+  chef:   { name: '廚師帽',   price: 600 }, goggle: { name: '潛水鏡', stars: 45 },  santa: { name: '聖誕帽', price: 900 },
+  pirate: { name: '海盜帽',   stars: 80 },  crown:  { name: '章魚王的皇冠', stars: 120 },
 };
 G.WORD = ['借', '殼', '逃', '生'];   // 集滿四個字有大獎
 

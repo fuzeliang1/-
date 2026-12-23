@@ -79,8 +79,11 @@
       G.models.star(tl, [0, 0, .5], [1.5, 0, 0], .38, '#ff1f5e'); this.tail = this.group(this.tilt, 0, .5, .02); mk(tl.done(), this.tail);
 
       Object.assign(this, { phase: 0, lean: 0, leanV: 0, sq: 1, sqV: 0, tuck: 0, roll: 0, look: 0, lag: 0, lagV: 0, time: 0, air: 0, pop: 0, dashK: 0, idleK: 0, bareK: 0, glance: 0, glanceT: 2, glanceGoal: 0, blink: 0, blinkT: 1.5, click: 0, tumble: 0, big: 0, bigK: 0, bigV: 0, cheer: 0, cheerK: 0 });     // big 狂潮變大、cheer 過關跳舞：外面只設目標，這裡自己平滑
+      // 帽子戴在兩顆眼球上方：再低一點從背後就會被殼擋住
+      this.hats = G.models.hats ? G.models.hats(mats) : {}; this.hatG = this.group(this.body); this.hatG.scale.setScalar(1.4); for (const k in this.hats) { const h = this.hats[k]; h.visible = false; h.traverse(o => { if (o.isMesh) o.castShadow = true; }); this.hatG.add(h); }
       this.setShell('teapot');
     }
+    setHat(type) { for (const k in this.hats) this.hats[k].visible = k === type; this.hatK = 1; }
     group(p, x = 0, y = 0, z = 0) { const g = new T.Group(); g.position.set(x, y, z); p.add(g); return g; }
     setShell(type) {
       if (this.shellMesh) this.spin.remove(this.shellMesh);
@@ -124,6 +127,7 @@
       this.body.scale.setScalar(1 - tk * .78); this.body.position.set(0, .5, -.36 + tk * .36); this.body.visible = tk < .9;
       this.body.rotation.set(Math.sin(ph * 2 + .6) * .03 * run + Math.sin(t * 2) * .025 * this.idleK - this.idleK * .06, 0, Math.sin(t * 1.3) * .03 * this.idleK);
 
+      if (this.hatG) { this.hatK = damp(this.hatK || 0, 0, 5, dt); this.hatG.position.set(0, .32 + this.eyes[0].e.position.y + Math.abs(Math.sin(ph + .5)) * .03 * run + hop * .07 * ch, -.17); this.hatG.rotation.set(-air * .10, Math.sin(this.hatK * 9) * this.hatK * .8, -this.lag * .5 + Math.sin(bt) * .14 * ch); this.hatG.scale.setScalar(1.4 * (1 + Math.sin(this.hatK * 6) * this.hatK * .25)); }      // 換帽子時彈一下
       for (const l of this.legs) {
         const o = ph + l.i * 2.1 + (l.s > 0 ? Math.PI : 0), rise = Math.max(0, Math.cos(o)) * run, yaw = l.base + Math.sin(o) * .62 * run - dash * .75 + (dead ? Math.sin(t * 5 + l.i * 2) * .4 : 0);
         const lift = rise * .5 + (idle ? Math.max(0, Math.sin(t * 1.4 + l.i * 1.9 + l.s)) * .05 : 0) + air * (.42 + Math.sin(t * 24 + l.i * 2) * .1) * (1 - dash) + dash * .1 + flat * .55 + (dead ? .5 : 0);
