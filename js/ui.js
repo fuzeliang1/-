@@ -199,7 +199,7 @@
       $('letters').append(...G.WORD.map(c => mk('i', '', c)));
       this.screens = ['title', 'map', 'run', 'pause', 'win', 'over', 'shop', 'quest'].map(n => [n, $('s-' + n)]);
       for (const t of document.querySelectorAll('[role=tab]')) t.addEventListener('click', () => { call('click'); this.tab(t); });
-      this.buildShop(); this.buildMap(); this.buildQuest();
+      this.buildShop(); this.buildMap(); this.buildQuest(); this.buildTips();
       // 結算畫面點空白處：快轉到底
       for (const n of ['win', 'over']) $('s-' + n).addEventListener('click', e => { if (this.name === n && performance.now() > this.armed && !e.target.closest('button')) this.act.skip(); });
 
@@ -303,6 +303,11 @@
     wear(btn, on) { btn.className = 'btn wear' + (on ? ' on' : ''); btn.innerHTML = on ? ICON.tick : '<i></i>'; }
 
     /* ───────── 任務與升級 ───────── */
+    // 標題畫面：每種道具做什麼
+    buildTips() {
+      const P = Object.entries(G.POWERS).map(([k, p]) => [POW[k], p.tag]);
+      for (const [icon, text] of [...P, [POW.fever, '集滿一路撞碎'], [KI.springs, '彈上高空'], [KI.rush, '加速撞碎障礙'], [POW.ride, '騎上去飛'], [KI.words, '集滿四字送大獎'], [ICON.chest, '過關開出珍珠']]) { const li = mk('li', '', text); li.prepend(pic(icon)); $('tips').append(li); }
+    }
     buildQuest() {
       this.ups = {};
       for (const [key, u] of Object.entries(G.UPGRADES)) {
