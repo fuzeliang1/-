@@ -1,0 +1,336 @@
+'use strict';
+/* 一場遊戲的規則：移動、跳躍、滾動、轉彎、碰撞、撿東西。
+   不碰畫面，只把發生的事丟進 events，讓畫面和聲音自己去讀。 */
+(() => {
+  const C = G.CFG;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const HW = .48, HL = .42;                        // 螃蟹的半寬、半長
+  const H_RUN = 1.38, H_ROLL = .72;                // 站著、縮殼的高度
+  const ARC = 3.4;                                 // 轉角弧線的半徑
+  const DOUBLE_TAP = .26;                          // 轉彎或側撞後，這段時間內連點同一個方向只算一次
+
+  class Run {
+    constructor(o = {}) {
+      this.track = new G.Track(o.seed ?? (Math.random() * 1e9 | 0), o);
+      this.seg = this.track.first; this.tutorial = !!o.tutorial;
+      this.s = C.START_S; this.x = 0; this.y = 0; this.vy = 0; this.lane = 1; this.fromLane = 1;
+      this.ground = true; this.coyote = 0; this.jumps = 0; this.jumpBuf = 0; this.rollBuf = 0;
+      this.roll = 0; this.v = 0; this.time = 0; this.dist = 0; this.score = 0; this.pearls = 0;
+      this.shell = o.shell || 'teapot'; this.hp = G.SHELLS[this.shell].hp || 1;
+      this.inv = 0; this.stumble = 0; this.dash = 0; this.danger = 0; this.bump = 0; this.bare = 0; this.rescueT = 0;
+      this.commit = null; this.queued = 0; this.tap = { dir: 0, t: -9 }; this.laneClock = 9; this.turn = null;
+      this.dead = false; this.cause = ''; this.near = 0; this.zone = this.seg.zone; this.lap = 0;
+      this.hitSet = new Set();                     // 無敵時間穿過的障礙，之後不再算碰撞
+      this.ghost = false; this.events = [];
+      if (this.shell === 'can') this.dash = C.DASH_T;
+    }
+
+    emit(t, d) { if (!this.ghost) this.events.push({ t, ...d }); }
+
+    // 給測試機器人用：複製一份來「想像」接下來會怎樣
+    clone() {
+      const c = Object.assign(Object.create(Run.prototype), this);
+      c.ghost = true; c.events = [];
+      c.commit = this.commit && { ...this.commit };
+      c.hitSet = new Set(this.hitSet);
+      return c;
+    }
+
+    get rolling() { return this.roll > 0; }
+    get height() { return this.rolling ? H_ROLL : H_RUN; }
+    get baseV() { return G.speedAt(this.dist); }
+    get turnZone() { return Math.max(C.TURN_MIN, this.v * C.TURN_T) + 2; }
+    get safe() { return this.tutorial && this.seg.id === 0; }              // 教學段撞到只會踉蹌
+    exit(dir) { return this.seg.exits.find(e => e.dir === dir); }
+
+    /* ── 操作 ── */
+    input(a) {
+      if (this.dead) return;
+      if (a === 'left' || a === 'right') this.steer(a === 'left' ? -1 : 1);
+      else if (a === 'jump') this.jump();
+      else if (a === 'roll') this.duck();
+    }
+
+    steer(dir) {
+      if (dir === this.tap.dir && this.time - this.tap.t < DOUBLE_TAP) return;
+      if (dir === this.bumpDir && this.bump > 3 - DOUBLE_TAP) return;       // 剛彈回來，手指還沒停
+      const c = this.commit, left = this.seg.len - this.s;
+      if (c) {
+        // 岔路在開始轉之前可以反悔；快轉彎時先按的換道，轉完再執行
+        if (dir !== c.dir && this.exit(dir) && c.pivot - this.s > ARC) this.commitTurn(dir);
+        else if (c.pivot - this.s < this.v * .3) this.queued = dir;
+        return;
+      }
+      if (this.exit(dir)) {
+        const edge = this.dash <= 0 && (this.lane + dir < 0 || this.lane + dir > 2);   // 已經在最邊邊還往外按＝想轉彎
+        if (left < this.turnZone * (edge ? 1.5 : 1)) { this.commitTurn(dir); return; }
+      }
+      const to = this.lane + dir;
+      if (to < 0 || to > 2) { this.emit('edge', { dir }); return; }
+      this.fromLane = this.lane; this.lane = to; this.laneClock = 0;
+      this.emit('lane', { dir });
+    }
+
+    commitTurn(dir) {
+      const pivot = this.seg.len - dir * G.laneX(this.lane);
+      this.commit = { dir, pivot, s: this.s }; this.tap = { dir, t: this.time };
+      this.emit('commit', { dir });
+    }
+
+    jump() {
+      if (this.dash > 0) return;
+      if (this.ground || this.coyote > 0) {
+        this.ground = false; this.coyote = 0; this.roll = 0; this.jumps = 1; this.jumpBuf = 0;
+        this.vy = G.jumpV * (this.shell === 'float' ? 1.06 : 1);
+        this.emit('jump');
+      } else if (this.shell === 'teapot' && this.jumps < 2) {
+        this.jumps = 2; this.vy = C.JUMP2_V; this.roll = 0; this.rollBuf = 0;
+        this.emit('jump2');
+      } else this.jumpBuf = .17;
+    }
+
+    duck() {
+      if (this.dash > 0) return;
+      if (this.ground) { this.roll = C.ROLL_T; this.emit('roll'); }
+      else { this.vy = Math.min(this.vy, -24); this.rollBuf = .4; this.jumpBuf = 0; this.emit('slam'); }
+    }
+
+    /* ── 每一小步 ── */
+    update(dt) {
+      if (this.dead) return;
+      const n = Math.max(1, Math.ceil(dt * 120));
+      for (let i = 0; i < n && !this.dead; i++) this.step(dt / n);
+    }
+
+    step(dt) {
+      this.time += dt;
+      const dec = k => { if (this[k] > 0) this[k] = Math.max(0, this[k] - dt); };
+      dec('inv'); dec('coyote'); dec('jumpBuf'); dec('rollBuf'); dec('bump');
+      this.stumble = Math.max(0, this.stumble - dt * 1.5);
+      this.laneClock += dt;
+      if (this.ground) dec('roll');
+      this.danger = this.shell ? Math.max(0, this.danger - dt / 6) : Math.max(.62, this.danger - dt / 9);
+      this.bare = this.shell ? 0 : this.bare + dt;
+
+      // 速度
+      const goal = this.baseV * (this.dash > 0 ? 1.6 : 1) * (this.shell ? 1 : 1.03) * (1 - .42 * this.stumble);
+      this.v += (goal - this.v) * Math.min(1, dt * (this.time < 1.5 ? 2.6 : 7));
+      const ds = this.v * dt;
+      const ps = this.s, px = this.x;
+      this.s += ds; this.dist += ds;
+      this.score += ds * (this.shell ? 1 : 2);
+
+      // 左右
+      const tx = G.laneX(this.lane), step = C.LANE / C.LANE_T * dt;
+      this.x += clamp(tx - this.x, -step, step);
+
+      if (this.dash > 0) this.dashing(dt);
+      else this.vertical(dt);
+
+      this.turning();
+      if (this.dead) return;
+      this.collide(ps, px);
+      if (this.ghost) return;
+      this.collect(dt);
+
+      // 光著身子時，隨時確認前方幾秒內有殼可撿
+      if (!this.shell && this.bare > .5 && (this.rescueT -= dt) <= 0) {
+        this.rescueT = .4;
+        this.track.rescueShell(this.seg, this.s, this.v);
+      }
+    }
+
+    // 腳下的高度；斷路上方回傳 -Infinity
+    floor() {
+      for (const o of this.seg.obs) {
+        if (o.k === 'L' && !o.gone && this.s + HL > o.s0 && this.s - HL < o.s1 && this.x + HW * .6 > o.x0 && this.x - HW * .6 < o.x1 && this.y >= o.y1 - .3) return o.y1;
+      }
+      const l = clamp(Math.round(this.x / C.LANE) + 1, 0, 2);
+      for (const g of this.seg.gaps) if (l >= g.a && l <= g.b && this.s > g.s0 + .15 && this.s < g.s1 - .15) return -Infinity;
+      return 0;
+    }
+
+    vertical(dt) {
+      const f = this.floor();
+      if (this.ground) {
+        if (f < this.y - .01) { this.ground = false; this.coyote = .1; this.vy = 0; this.jumps = this.jumps || 1; }
+        else { this.y = f; return; }
+      }
+      const slow = this.shell === 'float' && this.vy < 0 ? .5 : this.shell === 'float' ? .92 : 1;
+      this.vy -= G.gravity * (this.vy < -20 ? 1 : slow) * dt;
+      this.y += this.vy * dt;
+      if (this.vy <= 0 && this.y <= f && this.y > f - .75) {
+        if (this.y < f - .32) { this.vy = 7.5; return; }                   // 只差一點：攀住邊緣爬上來
+        this.y = f; this.vy = 0; this.ground = true; this.jumps = 0; this.coyote = 0;
+        this.emit('land');
+        if (this.rollBuf > 0) { this.rollBuf = 0; this.roll = C.ROLL_T; this.emit('roll'); }
+        else if (this.jumpBuf > 0) this.jump();
+      } else if (this.vy < 0 && this.y < -.8) {
+        // 掉進海溝：有殼就用殼換一次噴泉，把螃蟹頂到對岸
+        if (this.inv <= 0) this.hit('gap', null);
+        if (this.dead) return;
+        this.vy = 14.5; this.jumps = 2; this.roll = this.rollBuf = this.jumpBuf = 0; this.inv = Math.max(this.inv, .9);
+        this.emit('geyser');
+      }
+    }
+
+    dashing(dt) {
+      this.roll = 0; this.ground = false; this.jumps = 1;
+      this.y += (1.15 - this.y) * Math.min(1, dt * 8); this.vy = 0;
+      this.dash -= dt;
+      const left = this.seg.len - this.s;
+      if (this.dash <= 0) {
+        // 快到斷路或轉角就再飛一下，過了才放手
+        const busy = left < this.v * 1.3 || this.seg.gaps.some(g => this.s > g.s0 - this.v * .5 && this.s < g.s1 + 1);
+        if (busy) this.dash = .05;
+        else { this.dash = 0; this.inv = 1.1; this.emit('dashend'); }
+      }
+      if (!this.commit && left < this.v * .4 + 3) this.commitTurn(this.autoDir());
+    }
+
+    autoDir() {
+      const e = this.seg.exits;
+      return e.length === 1 ? e[0].dir : (this.lane === 0 ? -1 : this.lane === 2 ? 1 : e[0].dir);
+    }
+
+    turning() {
+      const c = this.commit, seg = this.seg;
+      if (c && this.s >= c.pivot) { this.pivot(c.dir, c.s < c.pivot ? c.pivot : this.s); return; }
+      if (!c && this.s > seg.len + C.W - 1.1) {
+        // 沒轉到，撞進水牆
+        const d = this.autoDir();
+        this.hit('wall', null);
+        if (!this.dead) this.pivot(d, this.s);
+      }
+    }
+
+    pivot(dir, at) {
+      const a = this.seg, b = this.exit(dir).seg;
+      const ax = this.x, extra = this.s - at;
+      const s2 = dir * this.x + extra, x2 = dir * (a.len - at);
+      // 給畫面用：轉角前後的弧線資料
+      this.turn = { a, ax, as: at, b, bx: x2, bs: s2 - extra, dir, r: clamp(at - (this.commit ? this.commit.s : at), 0, ARC) };
+      this.seg = b; this.s = s2; this.x = x2;
+      this.lane = clamp(Math.round(x2 / C.LANE) + 1, 0, 2); this.fromLane = this.lane;
+      this.commit = null; this.laneClock = 9; this.hitSet.clear();
+      if (!this.ghost) this.track.grow(b, b.exits.length > 1 ? 1 : 2);
+      this.emit('turn', { dir, from: a, to: b });
+      if (b.zone !== this.zone || b.lap !== this.lap) { this.zone = b.zone; this.lap = b.lap; this.emit('zone', { zone: b.zone, lap: b.lap }); }
+      if (this.queued) { const q = this.queued; this.queued = 0; this.steer(q); }
+    }
+
+    // 會動的障礙：位置只跟「離螃蟹多遠」有關，所以任何速度下都公平
+    obX(o) {
+      if (o.type !== 'roller') return 0;
+      const t = clamp(((o.s0 + o.s1) / 2 - this.s) / (this.v * .95 + 2), 0, 1);
+      return o.from * t * 7;
+    }
+
+    collide(ps, px) {
+      const h = this.height, s = this.s, x = this.x;
+      for (const o of this.seg.obs) {
+        if (o.gone || s + HL < o.s0 || s - HL > o.s1 || this.hitSet.has(o)) continue;
+        const ox = this.obX(o), x0 = o.x0 + ox, x1 = o.x1 + ox;
+        if (!this.ghost && !o.near && o.k === 'X' && ps + HL <= o.s0 + .3 && this.laneClock < .26) {
+          const d = Math.max(x0 - (x + HW), (x - HW) - x1);
+          if (d > -.05 && d < 1) { o.near = true; this.near++; this.score += 20; this.emit('near'); }
+        }
+        if (x + HW <= x0 || x - HW >= x1) continue;
+        if (this.y >= o.y1 - .3 && o.k === 'L') continue;                 // 踩在船底上
+        if (this.y > o.y1 - .08 || this.y + h < o.y0) continue;
+        // 已經跟障礙並排時橫著撞上去：彈回原車道，不算正面撞擊
+        const beside = ps + HL > o.s0 + .5 && (px + HW <= x0 + .02 || px - HW >= x1 - .02);
+        if (beside && this.dash <= 0 && this.inv <= 0) this.sideBump(o, x0, x1);
+        else this.hit(o.k, o);
+        if (this.dead) return;
+      }
+    }
+
+    sideBump(o, x0, x1) {
+      // 彈回自己這一側（連按兩下時，前一條車道可能就是障礙那條，所以不能用 fromLane）
+      const left = this.x < (x0 + x1) / 2;
+      this.lane = this.fromLane = clamp(left ? o.a - 1 : o.b + 1, 0, 2);
+      this.x = left ? x0 - HW - .01 : x1 + HW + .01;
+      if (this.bump > 0) { this.hit('bump', o); return; }                 // 短時間內連撞兩次就算數
+      this.bump = 3; this.bumpDir = left ? 1 : -1; this.stumble = Math.max(this.stumble, .5); this.danger = Math.max(this.danger, .7);
+      this.emit('bump');
+    }
+
+    smash(o, by) {
+      if (!o) return;
+      if (this.ghost) { this.hitSet.add(o); return; }
+      o.gone = true;
+      this.emit('smash', { o, by });
+    }
+
+    hit(why, o) {
+      if (this.dash > 0) { if (o) { this.smash(o, 'dash'); this.score += 10; } return; }
+      if (this.inv > 0) { if (o) this.hitSet.add(o); return; }
+      this.smash(o, 'hit');
+      if (this.safe) { this.inv = 1; this.stumble = .8; this.danger = Math.max(this.danger, .5); this.emit('bump'); return; }
+      if (this.shell && this.hp > 1) {
+        this.hp--; this.inv = .35; this.score += 10;
+        this.emit('clang', { hp: this.hp });
+        return;
+      }
+      if (this.shell) {
+        const was = this.shell;
+        this.shell = null; this.hp = 0; this.inv = C.INV_T; this.stumble = 1; this.danger = 1; this.roll = 0; this.rescueT = 0;
+        this.emit('break', { shell: was, why });
+        return;
+      }
+      this.dead = true; this.cause = why; this.danger = 1;
+      this.emit('die', { why, o });
+    }
+
+    collect(dt) {
+      const s = this.s, x = this.x, y = this.y, pull = this.shell === 'conch' || this.dash > 0;
+      for (const p of this.seg.pearls) {
+        if (p.got) continue;
+        const d = p.s - s;
+        if (d > 9 || d < -1.5) continue;
+        if (!p.pull && pull && d < 8 && d > -1) p.pull = .001;
+        if (p.pull) {
+          p.pull += dt;
+          if (p.pull >= .26 || d < .3) this.gain(p);
+        } else if (Math.abs(d) < .95 && Math.abs(p.x - x) < 1.05 && Math.abs(p.y - (y + .6)) < 1.15) this.gain(p);
+      }
+      for (const it of this.seg.items) {
+        if (it.got || Math.abs(it.s - s) > 1.2 || Math.abs(it.x - x) > 1.25 || Math.abs(it.y - (y + .6)) > 2) continue;
+        if (this.dash > 0 && it.type !== 'can') continue;                  // 噴射中不換殼
+        it.got = 1;
+        this.wear(it.type);
+      }
+    }
+
+    gain(p) { p.got = 1; this.pearls++; this.score += 5; this.emit('pearl', { p }); }
+
+    wear(type) {
+      const had = this.shell;
+      this.shell = type; this.hp = G.SHELLS[type].hp || 1;
+      this.danger = Math.min(this.danger, .5);
+      if (type === 'can') { this.dash = C.DASH_T; this.inv = 0; this.roll = 0; }
+      this.emit('shell', { type, had });
+    }
+
+    /* 世界座標與面向。轉角前後走弧線：弧線的資料是 { a 段, 離開點, b 段, 進入點, r 半徑 } */
+    pose(out = {}) {
+      const { seg, s, x, commit: c } = this;
+      out.x = seg.wx(x, s); out.z = seg.wz(x, s); out.yaw = seg.yaw;
+      const k = c ? { a: seg, ax: x, as: c.pivot, b: this.exit(c.dir).seg, bx: c.dir * (seg.len - c.pivot), bs: c.dir * x, dir: c.dir, r: clamp(c.pivot - c.s, 0, ARC) }
+        : this.turn && this.turn.b === seg ? this.turn : null;
+      if (!k) return out;
+      const d = c ? Math.min(s - k.as, 0) : s - k.bs, r = k.r;               // 離轉折點多遠（之前為負）
+      if (d < -r || d > ARC) return out;
+      out.yaw = k.a.yaw - k.dir * (d + r) / (r + ARC) * Math.PI / 2;
+      if (r > .2 && d < r) {
+        const t = (d + r) / (2 * r), u = 1 - t, off = c ? 0 : x - k.bx;
+        const q = w => u * u * k.a[w](k.ax, k.as - r) + 2 * u * t * k.a[w](k.ax, k.as) + t * t * k.b[w](k.bx, k.bs + r);
+        out.x = q('wx') + seg.rx * off; out.z = q('wz') + seg.rz * off;
+      }
+      return out;
+    }
+  }
+
+  G.Run = Run;
+})();
