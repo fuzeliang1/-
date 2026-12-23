@@ -71,13 +71,18 @@ h1 span:nth-child(4){transform:rotate(5deg) translateY(-.02em)}
 #corner .pearl{margin-right:auto;height:46px;padding:0 16px 0 12px;border-radius:15px;background:#05343fd9;font-size:20px;font-weight:900}
 #menu{display:grid;gap:12px;width:min(420px,100%)}
 #play{display:flex;gap:12px}
-#b-start{flex:1;min-height:66px;gap:14px;padding:0 18px 3px;font-size:30px}
+#b-start{flex:1.5;min-height:66px;gap:14px;padding:0 18px 3px;font-size:30px}
 #next-at{display:grid;place-items:center;min-width:46px;padding:5px 12px 7px;border-radius:12px;background:var(--coral2);font-size:22px;line-height:1}
 #next-at svg{width:30px;height:30px}
-#b-gift{position:relative;flex:none;display:grid;place-items:center;align-content:center;width:70px;border-radius:18px;background:var(--sun);color:var(--sea);font-size:16px;font-weight:900;line-height:1;box-shadow:0 5px 0 #c48617,0 12px 22px #02202a55;animation:wiggle 2.6s infinite}
-#b-gift svg{width:36px;height:36px;margin-bottom:1px}
-#b-gift:active{transform:translateY(4px)}
-#tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#b-endless{flex:1;flex-direction:column;gap:1px;padding:0 8px 3px;background:var(--cobalt);box-shadow:0 5px 0 #0a2463,0 12px 22px #02202a55}
+#b-endless:hover{background:#1d49b4}
+#b-endless:active{box-shadow:0 1px 0 #0a2463,0 4px 10px #02202a55}
+#b-endless>svg{width:52px;height:44px;margin-block:-5px}
+#b-endless:has([hidden])>svg{width:66px;height:62px}
+#rec-run{font-size:17px;line-height:1}
+#b-gift{align-content:center;background:var(--sun);color:var(--sea);font-size:16px;font-weight:900;line-height:1;animation:wiggle 2.6s infinite}
+#b-gift svg{width:34px;height:34px;margin-bottom:1px}
+#tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
 .tile{position:relative;display:grid;place-items:center;height:68px;border-radius:18px;background:#05343fd9}
 .tile:hover{background:#0a4c59}
 .tile:active{transform:translateY(2px)}
@@ -538,8 +543,10 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
   #record{margin-top:4px;font-size:18px}
   #menu{gap:10px}
   #b-start{min-height:56px;font-size:25px}
-  #b-gift{width:60px;font-size:14px}
-  #b-gift svg{width:30px;height:30px}
+  #b-endless>svg{width:46px;height:38px}
+  #rec-run{font-size:15px}
+  #b-gift{font-size:14px}
+  #b-gift svg{width:28px;height:28px}
   #tiles{gap:8px}
   .tile{height:54px;border-radius:16px}
   .tile>svg,.tile .art{width:34px;height:34px}
@@ -708,7 +715,7 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
     </div>
     <header>
       <h1 aria-label="借殼逃生"><span>借</span><span>殼</span><span>逃</span><span>生</span></h1>
-      <p id="record" hidden><span class="starn"><span class="si"></span><b id="rec-stars">0</b></span><span id="rec-run" class="starn"><b id="rec-score">0</b></span></p>
+      <p id="record" hidden><span class="starn"><span class="si"></span><b id="rec-stars">0</b></span></p>
     </header>
     <ul id="tips" aria-label="道具"></ul>
     <div id="loading" role="status" aria-label="載入中">
@@ -718,13 +725,13 @@ h2{font-size:clamp(25px,5.4vmin,36px);line-height:1.18}
     <div id="menu">
       <div id="play">
         <button id="b-start" class="btn go">開跑<span id="next-at"></span></button>
-        <button id="b-gift" hidden></button>
+        <button id="b-endless" class="btn"><span data-i="loop"></span><span id="rec-run" class="starn"><b id="rec-score">0</b></span></button>
       </div>
       <div id="tiles">
         <button id="b-map" class="tile" aria-label="關卡"><span data-i="map"></span></button>
-        <button id="b-endless" class="tile" aria-label="無盡"><span data-i="loop"></span></button>
         <button id="b-shop" class="tile" aria-label="殼鋪"><span class="art" id="sel-art"></span></button>
         <button id="b-quest" class="tile" aria-label="任務"><span data-i="quest"></span></button>
+        <button id="b-gift" class="tile" hidden></button>
       </div>
       <div class="keys k"><span><kbd data-i="left"></kbd><kbd data-i="right"></kbd>換道</span><span><kbd data-i="up"></kbd>跳</span><span><kbd data-i="down"></kbd>滾</span></div>
       <div class="keys t"><span><kbd data-i="left"></kbd><kbd data-i="right"></kbd>換道</span><span><kbd data-i="up"></kbd>跳</span><span><kbd data-i="down"></kbd>滾</span></div>

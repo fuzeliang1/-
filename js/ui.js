@@ -423,7 +423,7 @@
       const v = this.save = { ...this.save, ...s }; for (const [k, d] of [['stars', {}], ['bestStage', {}], ['up', {}], ['missions', []], ['pets', []], ['hats', []], ['total', {}], ['ach', []], ['owned', ['teapot']]]) if (!v[k]) v[k] = d;
       if (v.next === undefined) v.next = G.STAGES[0].id; if (!(v.open >= 0)) v.open = 0;
       const set = (id, t) => { $(id).textContent = t; }, up = G.stage(v.next);
-      for (const id of ['rec-pearls', 's-pearls', 'q-pearls']) set(id, num(v.pearls)); set('rec-score', num(v.best)); $('rec-run').hidden = !v.best;
+      for (const id of ['rec-pearls', 's-pearls', 'q-pearls']) set(id, num(v.pearls)); set('rec-score', num(v.best)); $('rec-run').hidden = !v.best; $('b-endless').setAttribute('aria-label', v.best ? `無盡模式，最高 ${num(v.best)} 分` : '無盡模式');
       v.starCount = G.starCount(v.stars); this.drawMap(); this.drawQuest(); this.drawAch(); this.drawExtra();
       // 每日挑戰放在地圖上；過了第一關才出現
       const d = v.daily, day = d && d.stage; $('b-daily').hidden = !day || v.open < 1; if (day) { const b = $('b-daily'), z = G.ZONES[day.zone]; b.classList.toggle('done', !!d.done); b.innerHTML = KI.dailies; b.append(mk('span', '', z.name), d.done ? pic(ICON.tick) : coin('+' + day.prize)); b.setAttribute('aria-label', `每日挑戰，${z.name}，${d.done ? '今天過關了' : `過關送 ${day.prize} 顆珍珠`}`); }
