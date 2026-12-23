@@ -1,11 +1,14 @@
 'use strict';
 /* 場景：把 track.js 的路線資料蓋成 3D 世界，並負責燈光、海域變化、粒子。 */
 (() => {
-  const { T, TAU, uber, clamp } = G.paint, P = G.paint, U = G.U, C = G.CFG, W = C.W;
+  const { T, TAU, uber, clamp } = G.paint, P = G.paint, U = G.U, C = G.CFG, W = C.W, FX = G.fx;
   const C3 = h => new T.Color(h);
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const FIRE = C3('#ff6a10'), SPARK = C3('#ffe08a'), _v = new T.Vector3();
   const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler(), _p = new T.Vector3(), _s = new T.Vector3(), _c = new T.Color();
   const compose = (x, y, z, rx, ry, rz, s, order = 'XYZ') => _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, order)), typeof s === 'number' ? _s.setScalar(s) : _s.set(...s));
+
+  const HIDE = new T.Matrix4().makeScale(0, 0, 0);
 
   /* 每個海域的佈景：[模型, 出現比重, 最小大小, 最大大小] */
   const DECOR = {
@@ -17,6 +20,7 @@
       over: ['arch', 'lantern'], fish: ['#6ff5ff', '#b28bff', '#4fd0ff', '#ff8fe0'], beasts: ['manta', 'manta', 'whale'], n: .95 },
     bone:  { side: [['stones', 3.4, .5, 1.15], ['star', 2, .8, 1.3], ['kelp', 1.6, .7, 1.2], ['grass', 3, .8, 1.5], ['coralA', 1.2, .7, 1.2], ['brain', 1.5, .6, 1.2], ['jar', .7, .8, 1.3]],
       over: ['cage', 'cage', 'cage'], fish: ['#ffffff', '#cfe6ea', '#ffd9b0'], beasts: ['whale'], n: .8 },
+    ...G.DECOR_MORE,                                   // 後四個海域的佈景在 models2.js
   };
 
   class World {
@@ -34,10 +38,12 @@
         sand: uber({ ...plain, map: P.sandTexture(), roughness: .95, color: '#e2d8c6', envMapIntensity: .62 }, { rim: .1, cau: .7 }),
         plaza: uber({ ...plain, map: P.plazaTexture(opt.low ? 512 : 1024), roughness: .5, color: '#ded8cc', envMapIntensity: .62 }, { rim: .12, cau: .5 }),
         pearl: uber({ ...plain, color: '#ffc65a', roughness: .22, metalness: .35, emissive: '#ff9d2e', emissiveIntensity: .38 }, { rim: 1.4, cau: .3 }),
+        pearlBig: uber({ ...plain, color: '#ffe6b4', roughness: .12, metalness: .1, emissive: '#ffb347', emissiveIntensity: .62 }, { rim: 2.6, cau: .3 }),
+        fx: FX.kitMat(),
       };
 
-      this.models = { ...G.models.obstacles(), jelly: G.models.jelly(), flyfish: G.models.flyfish(), decor: G.models.decor(), post: G.models.signPost(), fish: G.models.fish(), whale: G.models.whale(), manta: G.models.manta(), turtle: G.models.turtle(), ...this.jetRigs() };
-      this.shells = G.models.shells(m);
+      this.models = { ...G.models.obstacles(), ...(G.models.obstaclesMore ? G.models.obstaclesMore() : null), jelly: G.models.jelly(), flyfish: G.models.flyfish(), decor: { ...G.models.decor(), ...(G.models.decorMore ? G.models.decorMore() : null) }, post: G.models.signPost(), fish: G.models.fish(), whale: G.models.whale(), manta: G.models.manta(), turtle: G.models.turtle(), ...this.jetRigs() };
+      this.shells = { ...G.models.shells(m), ...(G.models.shellsMore ? G.models.shellsMore(m) : null) };
       this.geo = {
         pearl: new T.SphereGeometry(.21, 14, 10), bubble: new T.SphereGeometry(1.02, 32, 24), box: new T.BoxGeometry(1, 1, 1),
         jet: new T.CylinderGeometry(.5, .5, 8.3, 20, 36, true), floor: new T.PlaneGeometry(8.6, 1).rotateX(-Math.PI / 2), blob: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), board: new T.PlaneGeometry(1.35, 1.35), plaza: new T.PlaneGeometry(2 * W, 2 * W),
@@ -57,11 +63,12 @@
       const sg = new T.PlaneGeometry(2 * W + .6, 13); sg.rotateX(-Math.PI / 2); sg.rotateY(Math.PI); sg.translate(0, .05, -12.5); const sh0 = new T.Mesh(sg, this.sea.shade); sh0.renderOrder = 1.5; this.wave.add(this.waveShade = sh0);
       const wg = new T.PlaneGeometry(2 * W + 1, 15, 36, 30); wg.rotateX(-Math.PI / 2); wg.translate(0, .02, 7.5);
       this.wash = new T.Mesh(wg, this.sea.wash); this.wash.renderOrder = 5; this.wash.frustumCulled = false; this.scene.add(this.wash);
-      this.makeMotes(); this.makeDrops(); this.makeShards();
+      this.makeMotes(); this.makeDrops(); this.makeShards(); this.makeFx();
 
       // 海域
       this.zones = G.ZONES.map(z => ({ ...z, ...Object.fromEntries(['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top'].map(k => [k, C3(z[k])])) }));
       this.cur = null; this.bakeEnv(); this.setZone(0, true);
+      this.land = G.LAND || {}; if (this.land.init) this.land.init(this);        // 上岸之後的沙灘在 beach.js：共用材質、海平線
     }
 
     // 水柱的機關。要低頭的是紅白斜紋限高門，要跳的是埋在沙裡的銅管：還沒噴水就分得出來
@@ -115,7 +122,7 @@
     }
     /* ── 水珠粒子 ── */
     makeDrops() {
-      const n = this.dropN = 640, g = new T.InstancedBufferGeometry(); g.index = new T.PlaneGeometry(1, 1).index; g.setAttribute('position', new T.PlaneGeometry(1, 1).attributes.position);
+      const n = this.dropN = this.opt.low ? 640 : 900, g = new T.InstancedBufferGeometry(); g.index = new T.PlaneGeometry(1, 1).index; g.setAttribute('position', new T.PlaneGeometry(1, 1).attributes.position);
       this.dPos = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4); this.dCol = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4);
       this.dPos.setUsage(T.DynamicDrawUsage); this.dCol.setUsage(T.DynamicDrawUsage); g.setAttribute('aPos', this.dPos); g.setAttribute('aCol', this.dCol); g.instanceCount = n;
       this.dVel = new Float32Array(n * 6); this.dI = 0;                                  // vx vy vz 壽命 總壽命 重力
@@ -137,18 +144,18 @@
     }
     foamC() { return _c.copy(U.uTop.value).lerp(C3('#ffffff'), .72).clone().multiplyScalar(clamp(this.cur.sunI / 2.6, .55, 1.15)); }
     stepDrops(dt) {
-      const p = this.dPos.array, c = this.dCol.array, v = this.dVel;
+      const p = this.dPos.array, c = this.dCol.array, v = this.dVel; let live = 0;
       for (let i = 0; i < this.dropN; i++) {
-        const k = i * 6; if (v[k + 3] <= 0) { if (c[i * 4 + 3]) c[i * 4 + 3] = 0; continue; }
+        const k = i * 6; if (v[k + 3] <= 0) { if (c[i * 4 + 3]) c[i * 4 + 3] = 0; continue; } live++;
         v[k + 3] -= dt; v[k + 1] -= v[k + 5] * dt; const j = i * 4;
         p[j] += v[k] * dt; p[j + 1] += v[k + 1] * dt; p[j + 2] += v[k + 2] * dt;
         c[j + 3] = Math.max(0, Math.min(1, v[k + 3] / v[k + 4] * 1.6)) * (this.dA ? this.dA[i] : 1);
       }
-      this.dPos.needsUpdate = this.dCol.needsUpdate = this.dBuf.needsUpdate = true;
+      if (this.drops.visible = live > 0 || !!this.hold) this.dPos.needsUpdate = this.dCol.needsUpdate = this.dBuf.needsUpdate = true;
     }
     /* ── 碎片 ── */
     makeShards() {
-      const n = this.shardN = 90; this.shardM = new T.InstancedMesh(this.geo.shard, uber({ vertexColors: false, roughness: .4, flatShading: true }), n); this.shardM.frustumCulled = false; this.shardM.castShadow = true;
+      const n = this.shardN = this.opt.low ? 110 : 200; this.shardM = new T.InstancedMesh(this.geo.shard, uber({ vertexColors: false, roughness: .4, flatShading: true }), n); this.shardM.frustumCulled = false; this.shardM.castShadow = true;
       this.shard = []; for (let i = 0; i < n; i++) { this.shard.push({ life: 0 }); this.shardM.setMatrixAt(i, _m.makeScale(0, 0, 0)); this.shardM.setColorAt(i, _c.set('#fff')); } this.shI = 0; this.scene.add(this.shardM);
     }
     shatter(x, y, z, cols, n, fx, fz, big = 1) {
@@ -160,18 +167,74 @@
       this.shardM.instanceColor.needsUpdate = true;
     }
     stepShards(dt) {
-      this.shard.forEach((s, i) => {
-        if (s.life <= 0) return; s.life -= dt; s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.r += s.w * dt;
+      let live = 0; this.shard.forEach((s, i) => {
+        if (s.life <= 0) return; live++; s.life -= dt; s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.r += s.w * dt;
         if (s.y < .08 && s.vy < 0) { s.y = .08; s.vy *= -.42; s.vx *= .6; s.vz *= .6; s.w *= .6; }
         const q = s.s * clamp(s.life * 3, 0, 1); this.shardM.setMatrixAt(i, compose(s.x, s.y, s.z, s.r, s.r * .7, s.r * 1.3, [q, q * .45, q]));
       });
-      this.shardM.instanceMatrix.needsUpdate = true;
+      if (this.shardM.visible = live > 0 || !!this.hold) this.shardM.instanceMatrix.needsUpdate = true;
+    }
+
+    /* ── 獎勵特效（模型和材質在 fx.js） ── */
+    makeFx() {
+      const sc = this.scene, low = this.opt.low; this.kit = FX.models(); this.kitGeo = FX.geo(); this.shine = FX.mats(this.opt); this.vel = { x: 0, z: 0, v: 0 }; this.dt = 0;
+      this.glit = new FX.Pool(sc, this.shine.glit, low ? 240 : 460, ['aP', 'aV', 'aC', 'aK'], 7.2); this.waves = new FX.Pool(sc, this.shine.wave, 14, ['aP', 'aC', 'aV'], 5.2);
+      this.glow = new FX.Aura(this, this.kitGeo, this.shine, this.kit, low); this.king = new FX.King(this);
+      this.shots = Array.from({ length: 3 }, () => { const m = new T.Mesh(this.kit.ammo, this.mats.fx); m.visible = false; m.frustumCulled = false; sc.add(m); return { m, t: 0, from: new T.Vector3(), on: false, done: null }; });
+    }
+    // 丟一顆碎光。kind：0 彩紙、1 四芒星、2 珍珠、3 光點；wait 是幾秒後才出現
+    spark(kind, x, y, z, vx, vy, vz, size, life, col, grav = 0, drag = 1.5, wait = 0) {
+      const G4 = this.glit, k = G4.next(U.uTime.value + wait + life), [p, v, c, q] = G4.arr; p[k] = x; p[k + 1] = y; p[k + 2] = z; p[k + 3] = U.uTime.value + wait; v[k] = vx; v[k + 1] = vy; v[k + 2] = vz; v[k + 3] = life;
+      c[k] = col.r; c[k + 1] = col.g; c[k + 2] = col.b; c[k + 3] = size; q[k] = kind; q[k + 1] = 2 + Math.random() * 7; q[k + 2] = grav; q[k + 3] = drag;
+    }
+    // 貼地擴散的震波環；螃蟹在跑，環也跟著往前飄一點才不會一下就被甩到鏡頭後面。face：面向鏡頭
+    ring(x, y, z, col, r = 3, face = 0, life = .55) { const c = _c.set(col), v = this.vel, t = U.uTime.value, k = this.waves.next(t + life), [p, q, e] = this.waves.arr; p[k] = x; p[k + 1] = y; p[k + 2] = z; p[k + 3] = t; q[k] = c.r; q[k + 1] = c.g; q[k + 2] = c.b; q[k + 3] = r; e[k] = v.x * .72; e[k + 1] = v.z * .72; e[k + 2] = face; e[k + 3] = life; }
+    // 撿到東西：光環、星芒和彩色光點一起炸開，跟著螃蟹往前
+    pickup(kind, type, x, y, z, col) {
+      const c = C3(col || (G.POWERS[type] ? G.POWERS[type].color : '#ffd257')), white = C3('#fff6d8'), big = kind === 'pearl' ? .7 : kind === 'chest' ? 1.25 : 1, v = this.vel, R = Math.random, n = Math.round((this.opt.low ? 9 : 17) * big);
+      this.ring(x, y, z, c, 2.3 * big, 1, .42); this.ring(x, .06, z, c, 3.4 * big, 0, .6); if (kind !== 'pearl') this.ring(x, y, z, white, 1.5, 1, .3);
+      for (let i = 0; i < n; i++) {
+        const a = (i + R() * .6) / n * TAU, e = (R() - .25) * 1.6, sp = (4.5 + R() * 4) * big, h = Math.cos(e);
+        this.spark(1, x, y, z, Math.cos(a) * h * sp + v.x * .95, Math.sin(e) * sp + 2, Math.sin(a) * h * sp + v.z * .95, (.34 + R() * .4) * big, .45 + R() * .35, i % 3 ? c : white, 5, 1.6);
+        this.spark(3, x, y, z, Math.cos(a + .2) * sp * .6 + v.x, 1 + R() * 5, Math.sin(a + .2) * sp * .6 + v.z, .22 + R() * .2, .5 + R() * .5, c, 9, 1.0);
+      }
+      if (kind === 'chest' || kind === 'pearl') for (let i = 0; i < (kind === 'chest' ? 12 : 5); i++) { const a = R() * TAU; this.spark(2, x, y, z, Math.cos(a) * 3 + v.x, 5 + R() * 4, Math.sin(a) * 3 + v.z, .26, 1, C3('#ffc65a'), 18, .3); }
+    }
+    // 珍珠大噴發：打倒章魚王時從水牆噴回路上
+    jackpot(x, y, z, n, dx, dz) { const c = C3('#ffc65a'), v = this.vel, R = Math.random; for (let i = 0; i < n; i++) this.spark(2, x + (R() - .5) * 2, y + R() * 3, z + (R() - .5) * 2, dx * (3 + R() * 7) + (R() - .5) * 5 + v.x * .5, 5 + R() * 9, dz * (3 + R() * 7) + (R() - .5) * 5 + v.z * .5, .3 + R() * .16, 1.8 + R() * .6, c, 16, .4, R() * .3); }
+    // 慶祝噴泉：兩側各一道彩紙＋珍珠，分幾次噴。先算好螃蟹跑到哪裡，彩紙才會在牠身邊落下
+    fountain(x, y, z) {
+      const COL = ['#ff3d72', '#ffc21a', '#12b5a6', '#2f7bff', '#ff8a1c', '#fffaf0', '#b48bff'].map(C3), gold = C3('#ffd257'), pearl = C3('#ffc65a'), v = this.vel, R = Math.random, k = 1 / Math.max(1, v.v), dx = v.x * k, dz = v.z * k, N = this.opt.low ? 40 : 84;
+      this.ring(x, .08, z, '#ffd257', 7, 0, .7);
+      for (let i = 0; i < N; i++) {
+        const sd = i & 1 ? 1 : -1, wait = (i >> 1) / N * 1.1, X = x + v.x * wait - dz * sd * 3 + dx * 5, Z = z + v.z * wait + dx * sd * 3 + dz * 5, a = R() * TAU, up = 9 + R() * 7, out = R() * 3.2, vx = Math.cos(a) * out + v.x * .8 + dz * sd * 1.6, vz = Math.sin(a) * out + v.z * .8 - dx * sd * 1.6;
+        this.spark(0, X, y, Z, vx, up, vz, .24 + R() * .16, 2.3 + R() * .8, COL[i % 7], 9, .75, wait);
+        if (i % 4 === 0) this.spark(2, X, y, Z, vx, up * .85, vz, .3, 1.5, pearl, 17, .2, wait); if (i % 4 === 1) this.spark(1, X, y + 1 + R() * 3, Z, vx, up * .5, vz, .5 + R() * .5, .7, gold, 3, 1, wait);
+      }
+    }
+    aura(st) { this.glow.set(st, this.dt); }
+
+    /* ── 章魚王 ── */
+    boss(on) { this.king.show(on); }
+    bossHit(k) { const q = this.king; if (!q.state) return; q.hit(k); const p = q.aim(_v), c = C3('#ff8a1c'), w = C3('#fff2b0'), R = Math.random; this.ring(p.x, p.y, p.z, '#ffb030', 8, 1, .5); this.ring(p.x, p.y, p.z, '#ffffff', 5, 1, .32); for (let i = 0; i < (this.opt.low ? 14 : 30); i++) { const a = R() * TAU, s = 6 + R() * 10; this.spark(i & 1 ? 1 : 3, p.x, p.y, p.z + 0, Math.cos(a) * s + this.vel.x, Math.sin(a) * s, (R() - .5) * 6 + this.vel.z, .9 + R() * .9, .5 + R() * .4, i % 3 ? c : w, 4, 2); } this.burst(p.x, p.y, p.z, { n: 22, v: 9, up: 6, size: .45, life: .8, spread: 2, vx: this.vel.x, vz: this.vel.z, col: '#5a1238' }); }
+    bossDown() { const q = this.king; if (!q.state) return; this.bossHit(0); q.down(); }
+    // 海膽砲彈：從螃蟹拋向章魚王，尾巴拖著火花；沒有頭目就直接算命中
+    shoot(x, y, z, done) {
+      const q = this.shots.find(s => !s.on); if (!this.king.alive || !q) { done && done(); return; }
+      q.on = true; q.t = 0; q.done = done; q.from.set(x, y, z); q.m.position.copy(q.from); q.m.visible = true; this.ring(x, y, z, '#ff8a1c', 1.8, 1, .3);
+    }
+    stepShots(dt) {
+      for (const q of this.shots) if (q.on) {
+        q.t += dt / .45; const k = Math.min(1, q.t), to = this.king.aim(_v), m = q.m; m.position.lerpVectors(q.from, to, k); m.position.y += Math.sin(k * Math.PI) * 4.5; m.scale.setScalar(.8 + k * .9); m.rotation.set(-q.t * 9, q.t * 4, 0);
+        for (let i = 0; i < 3; i++) this.spark(i ? 3 : 1, m.position.x, m.position.y, m.position.z, this.vel.x * .6 + (Math.random() - .5) * 3, (Math.random() - .5) * 3, this.vel.z * .6 + (Math.random() - .5) * 3, i ? .8 : .5, .35, i === 1 ? FIRE : SPARK, 0, 2);
+        if (q.t >= 1) { q.on = false; m.visible = false; const f = q.done; q.done = null; f && f(); }
+      }
     }
 
     /* ── 路段的生與死 ── */
     // 只保留：剛離開的、現在的、下一段（岔路就兩條）
     sync(run, force) {
-      const keep = new Set([run.seg]); if (this.prev && (run.s < 26 || force)) keep.add(this.prev);
+      this.bossy = run.maxBoss > 0; const keep = new Set([run.seg]); if (this.prev && (run.s < 26 || force)) keep.add(this.prev);
       for (const e of run.seg.exits) if (e.seg) keep.add(e.seg);
       for (const [seg, v] of this.views) if (!keep.has(seg)) { v.dispose(); this.views.delete(seg); }
       let made = 0;
@@ -187,25 +250,41 @@
       for (const v of this.views.values()) v.place();
       for (let i = 0; i < this.dropN; i++) { this.dPos.array[i * 4] -= dx; this.dPos.array[i * 4 + 2] -= dz; }
       for (const s of this.shard) { s.x -= dx; s.z -= dz; }
+      this.glit.shift(dx, dz); this.waves.shift(dx, dz); this.glow.shift(dx, dz); for (const q of this.shots) { q.from.x -= dx; q.from.z -= dz; }
       return { dx, dz };
     }
-    clear() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.prev = null; this.base = { x: 0, z: 0 }; }
+    // 開場前把頭目、光環、碎光全部亮一次，讓顯示卡先編好著色器；道具、彈床、終點由假路段負責
+    warmFx() {
+      this.hold = true; this.glow.all = this.king.warm = true; this.aura({ x: 0, y: 0, z: -14, yaw: 0, mult: 8 }); this.king.show(true); this.pickup('power', 'magnet', 0, 1, -14); this.fountain(0, 0, -20); for (const q of this.shots) { q.m.visible = true; q.m.position.set(0, 3, -16); }
+      if (this.land.warm) this.land.warm(this, true);
+    }
+    coolFx() {
+      const kept = new Set(); for (const v of this.views.values()) v.own = v.own.filter(m => !m.isShaderMaterial || kept.has(m.fragmentShader) || !kept.add(m.fragmentShader));     // 魚群、水柱這些每段路各一份的材質留一份不收，程式才不會被顯示卡丟掉又重編
+      this.hold = this.glow.all = this.king.warm = false; this.calmDown(); if (this.land.warm) this.land.warm(this, false); }
+    calmDown() { this.glow.clear(); this.king.gone(); this.glit.clear(); this.waves.clear(); for (const q of this.shots) { q.on = q.m.visible = false; q.done = null; } }
+    clear() { for (const v of this.views.values()) v.dispose(); this.views.clear(); this.prev = null; this.base = { x: 0, z: 0 }; this.calmDown(); }
 
     update(dt, run, cam, focus) {
       if (this.opt.low && !this.hot) { this.hot = true; this.renderer.compile(this.scene, cam); }   // 著色器一次全部送出去編譯，比邊畫邊編快
-      U.uTime.value += dt;
+      U.uTime.value += dt; this.dt = dt; const V = this.vel; V.v = run.v || 0; V.x = focus.dx * V.v; V.z = focus.dz * V.v; this.kingScale = 1 + .12 * clamp((1.25 - cam.aspect) / .75, 0, 1);      // 直式畫面視野高，頭目放大一點
       const c = this.cur, g = this.goal, k = 1 - Math.exp(-dt * .9);
       for (const n of ['skyA', 'skyB', 'sun', 'fog', 'deep', 'mid', 'top']) c[n].lerp(g[n], k);
       for (const n of ['sunI', 'hemi', 'fogD', 'glow', 'cau', 'stars']) c[n] += (g[n] - c[n]) * k;
       if (this.envI !== this.goalI && Math.abs(c.sunI - g.sunI) + c.sun.r - g.sun.r < .9) { this.scene.environment = this.envs[this.goalI]; this.envI = this.goalI; }
-      this.applyZone();
+      this.applyZone(); if (this.opt.low) this.plainMood(run);
       this.sky.position.set(0, 0, 0);
       // 影子跟著主角，對齊像素避免閃爍
       const q = 34 / this.sun.shadow.mapSize.x * 4, fx = Math.round((focus.x + focus.dx * 9) / q) * q, fz = Math.round((focus.z + focus.dz * 9) / q) * q;
       this.sun.target.position.set(fx, 0, fz); this.sun.position.set(fx, 0, fz).addScaledVector(U.uSunDir.value, 45);
       for (const v of this.views.values()) v.update(dt, run, cam);
       if (this.wave.visible) this.spray(dt);
-      this.stepDrops(dt); this.stepShards(dt);
+      this.king.update(dt, run, focus.x, focus.z); this.stepShots(dt); this.stepDrops(dt); this.stepShards(dt); this.glit.step(); this.waves.step();
+      if (this.land.update) this.land.update(this, dt, run, cam);
+    }
+    // 輕量畫面沒有後製：狂潮的金光、慢動作的冷色、夜路的昏暗改用燈光表現
+    plainMood(run) {
+      const f = this.glow.k.fever, s = this.glow.k.slow, d = run.stage && run.stage.mods.includes('dark') ? 1 : 0; if (f + s + d < .02) return;
+      this.sun.color.lerp(_c.set('#ffc04a'), f * .45); this.hemi.color.lerp(_c.set('#ffd98a'), f * .4).lerp(_c.set('#9db4ff'), s * .5); this.sun.intensity *= 1 + f * .25 - d * .35; this.hemi.intensity *= 1 - d * .35; if (d) { this.scene.fog.density *= 1.35; U.uFogD.value = this.scene.fog.density; }
     }
     // 浪頂被風吹起的飛沫、浪唇甩出的水珠、腳邊的水霧
     spray(dt) {
@@ -223,11 +302,13 @@
     constructor(w, seg) {
       this.w = w; this.seg = seg; this.g = new T.Group(); this.own = []; this.obs = new Map(); this.items = []; this.live = []; this.walls = [];
       this.R = G.rng(seed(seg.seed)); this.zone = G.ZONES[seg.zone].id;
+      const land = this.land = G.ZONES[seg.zone].land && w.land.build;          // 沙灘區：沒有水牆、海床和魚，由 beach.js 接手
       this.place(); this.g.rotation.y = seg.yaw;
       this.first = seg.id === 0;
       this.s0 = this.first ? -18 : W; this.s1 = seg.len - W;
-      this.ground(); this.seabed(); this.water(); this.corner(); this.decor(); this.swim();
+      this.ground(); if (land) land(this); else { this.seabed(); this.water(); } this.corner(); this.decor(); if (!land) this.swim();
       for (const o of seg.obs) this.obstacle(o);
+      this.pads = seg.pads.map(p => this.pad(p)); if (seg.goal) this.finish(seg.goal);
       this.pearls();
       w.scene.add(this.g);
     }
@@ -259,13 +340,13 @@
           const v = (x, s) => [[sd * x, hill(x, s, sd), -s], [sd * x * .16, s * .16]];
           const [A, B, D, E] = [v(l, p), v(r, p), v(l, q), v(r, q)]; sand.quad(A[0], B[0], D[0], E[0], A[1], B[1], D[1], E[1]);
         }
-        this.swash(foam, a, b);
+        if (!this.land) this.swash(foam, a, b);
       }
       // 外側的牆會繞過轉角廣場，浪花也要跟過去
-      for (const sd of [-1, 1]) { if (!this.first && seg.inDir !== sd) this.swash(foam, seg.fork ? 0 : -W, W, sd); if (seg.exits.length === 1 && seg.exits[0].dir !== sd) this.swash(foam, s1, seg.len + W, sd); }
-      this.mesh(foam.done(), w.sea.swash, { own: true, order: 1 });
-      this.mesh(road.done(), w.mats.road, { recv: true, own: true });
-      this.mesh(sand.done(true), w.mats.sand, { recv: true, own: true });
+      if (!this.land) for (const sd of [-1, 1]) { if (!this.first && seg.inDir !== sd) this.swash(foam, seg.fork ? 0 : -W, W, sd); if (seg.exits.length === 1 && seg.exits[0].dir !== sd) this.swash(foam, s1, seg.len + W, sd); }
+      const L = w.land; if (!this.land) this.mesh(foam.done(), w.sea.swash, { own: true, order: 1 });
+      this.mesh(road.done(), this.land && L.road && L.road[this.zone] || w.mats.road, { recv: true, own: true });
+      this.mesh(sand.done(true), this.land && L.sand || w.mats.sand, { recv: true, own: true });
 
       if (seg.gaps.length) {
         const flags = [], warn = strip();
@@ -355,18 +436,18 @@
         const o = new T.Group(); this.g.add(o); o.position.set(e.dir * 2.6, 4.1, -(L + W - 1.5));
         const bub = new T.Mesh(w.geo.bubble, w.sea.bubble); bub.renderOrder = 6; o.add(bub);
         if (e.rich) for (const [x, y] of [[-.3, -.2], [.3, -.2], [0, .28]]) { const p = new T.Mesh(w.geo.pearl, w.mats.pearl); p.position.set(x, y, 0); p.scale.setScalar(1.5); o.add(p); }
-        else { const it = e.seg && e.seg.items[0]; const sh = w.shells[it ? it.type : 'teapot'].clone(); sh.scale.setScalar(.75); o.add(sh); }
+        else { const it = e.seg && e.seg.items.find(i => i.kind === 'shell'); const sh = (w.shells[it ? it.type : 'teapot'] || w.shells.teapot).clone(); sh.scale.setScalar(.75); o.add(sh); }
         this.live.push({ tick: t => { o.position.y = 4.1 + Math.sin(t * 2 + e.dir) * .15; o.rotation.y = Math.sin(t * .9 + e.dir) * .5; } });
       }
     }
 
     /* 沿路的珊瑚、海草、頭頂的大型佈景 */
     decor() {
-      const { w, R, seg } = this, D = DECOR[this.zone], sets = {}, total = D.side.reduce((a, d) => a + d[1], 0), lo = w.opt.low ? .55 : 1;
+      const { w, R, seg } = this, D = DECOR[this.zone] || DECOR.reef, sets = {}, total = D.side.reduce((a, d) => a + d[1], 0), lo = w.opt.low ? .55 : 1;
       const cutAt = s => seg.gaps.some(g => g.full && s > g.s0 - .8 && s < g.s1 + .8) || seg.obs.some(o => o.type.startsWith('jet') && s > o.s0 - 2.4 && s < o.s1 + 1);
       const tall = { kelp: 1, fan: 1, coralB: 1 };
       for (const sd of [-1, 1]) for (let s = this.first ? .5 : this.s0 + 1; s < this.s1 - .6; s += (.42 + R() * .62) / (D.n * lo)) {
-        if (cutAt(s)) continue;
+        if (cutAt(s) || seg.goal && Math.abs(s - seg.goal) < 1.1) continue;
         let r = R() * total, d = D.side[0]; for (const q of D.side) if ((r -= q[1]) <= 0) { d = q; break; }
         if (this.first && sd > 0 && s > 9 && s < 27 && (tall[d[0]] || d[0] === 'jar' || d[0] === 'tubes')) continue;     // 起跑時鏡頭從右側繞過去，不要被高的東西擋住
         // 高的靠牆、矮的靠路，前後錯開
@@ -374,9 +455,10 @@
         (sets[d[0]] = sets[d[0]] || []).push(compose(sd * ax, this.hill(ax, s, sd) - .05, -s, (R() - .5) * .2, d[0] === 'fan' ? sd * .5 + (R() - .5) : R() * TAU, -sd * R() * .16, sc).clone());
       }
       for (const k in sets) this.inst(w.models.decor[k], w.mats.matte, sets[k], { recv: true, cast: !w.opt.phone && (k === 'barrel' || k === 'jar' || k === 'stones') });
-      this.over = [];
-      let s = this.s0 + (this.first ? 46 : 16) + R() * 14;
+      this.over = seg.goal ? [seg.goal] : [];
+      let s = this.s0 + (this.first ? 46 : 16) + R() * 14; if (w.bossy) s = 1e9;                    // 頭目關頭頂留空給章魚王
       while (s < this.s1 - 8) {
+        if (seg.goal && s > seg.goal - 26 && s < seg.goal + 46) { s = seg.goal + 46; continue; }          // 終點拱門前後也留空，遠遠就看得到
         const k = D.over[R() * D.over.length | 0];
         if (k === 'cage') { for (let i = 0; i < 4; i++) if (s + i * 4.2 < this.s1 - 3) this.mesh(w.models.decor.cage, w.mats.matte, { p: [0, 0, -(s + i * 4.2)], r: [0, R() < .5 ? Math.PI : 0, (R() - .5) * .05], s: 1 - i * .02, cast: !w.opt.phone, recv: true }); this.over.push(s + 6.3); s += 16; }
         else if (!cutAt(s)) this.over.push(s), this.mesh(w.models.decor[k], w.mats.matte, { p: [0, k === 'lantern' ? 1.6 : 0, -s], r: [0, k === 'wreck' ? 0 : R() < .5 ? Math.PI : 0, 0], cast: !w.opt.phone && k !== 'lantern', recv: k === 'arch' });
@@ -386,7 +468,7 @@
 
     /* 牆裡的魚、大型生物、偶爾跳過頭頂的鯨魚 */
     swim() {
-      const { w, R, seg } = this, D = DECOR[this.zone], len = this.s1 - this.s0, n = Math.round(len * (w.opt.low ? .5 : 1.1));
+      const { w, R, seg } = this, D = DECOR[this.zone] || DECOR.reef, len = this.s1 - this.s0, n = Math.round(len * (w.opt.low ? .5 : 1.1));
       const g = new T.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, w.models.fish.attributes[k]);
       const A = new Float32Array(n * 4), B = new Float32Array(n * 4), K = new Float32Array(n * 3); let i = 0;
       while (i < n) { // 一群一群地游
@@ -406,7 +488,7 @@
         this.live.push({ tick: (t, dt) => { s += v * dt; b.position.set(sd * (W + depth), y + Math.sin(t * .5) * .8, -s); b.rotation.z = Math.sin(t * .6) * .12; } });
       }
       const spots = []; for (let s = this.s0 + 48; s < this.s1 - 12; s += 3) if (this.over.every(q => Math.abs(q - s) > (this.zone === 'bone' ? 12 : 8))) spots.push(s);   // 不要從石拱或燈籠中間穿過去
-      if (!this.first && spots.length && R() < (this.zone === 'bone' ? .3 : .42)) {
+      if (!this.first && !w.bossy && spots.length && R() < (this.zone === 'bone' ? .3 : .42)) {
         const at = spots[R() * spots.length | 0], b = beast('whale', 1, 0), sd = R() < .5 ? -1 : 1; b.visible = false; b.castShadow = !w.opt.phone; b.rotation.order = 'YXZ'; b.scale.setScalar(.92);
         let t0 = -1;
         this.leap = { tick: (t, dt, run) => {
@@ -463,6 +545,7 @@
             im.instanceMatrix.needsUpdate = sh.instanceMatrix.needsUpdate = true;
           }; g.tick(0, 0, { seg: null, v: 9 }); break;
         }
+        default: { const f = G.OB_VIEW && G.OB_VIEW[o.type]; if (f) f({ view: this, w, o, g, x, s, add, pick, face }); }   // 新障礙物各自登記畫法
       }
     }
     // 被撞碎
@@ -471,15 +554,75 @@
       const [x, , z] = this.at(g.position.x, 0, -g.position.z), n = o.k === 'X' || o.k === 'L' ? 16 : 10;
       this.w.shatter(x, .8, z, G.models.shardColors[o.type] || G.models.shardColors.bones, n, this.seg.dx * 7, this.seg.dz * 7, o.k === 'X' ? 1.5 : 1);
       this.w.burst(x, .8, z, { n: 16, v: 5, up: 5, size: .3, life: .6, spread: .8, col: '#e8d6aa' });
+      if (this.w.glow.k.fever > .3) { const w = this.w, v = w.vel; for (let i = 0; i < 6; i++) { const a = Math.random() * TAU; w.spark(1, x, 1, z, Math.cos(a) * 6 + v.x, 3 + Math.random() * 5, Math.sin(a) * 6 + v.z, .5 + Math.random() * .5, .5, SPARK, 6, 1); } }     // 狂潮中撞碎的多一把金星
     }
 
-    pearls() {
-      const list = this.seg.pearls, w = this.w; this.pv = null; if (!list.length) return;
-      const m = this.pv = new T.InstancedMesh(w.geo.pearl, w.mats.pearl, list.length); m.castShadow = !w.opt.phone; list.forEach((p, i) => m.setMatrixAt(i, p.got ? _m.makeScale(0, 0, 0) : _m.makeTranslation(p.x, p.y, -p.s))); m.computeBoundingSphere(); m.boundingSphere.radius += 3; this.g.add(m); this.live.push(m); this.gone = new Uint8Array(list.length);
+    /* 珍珠：小的、大的各一批實例。跑到一半會變多（狂潮、過關），所以先留空位，不夠再換大的一批 */
+    pearls() { this.pr = []; this.pool = [0, 1].map(big => ({ big, m: null, n: 0 })); this.addPearls(false); }
+    addPearls(pop) {
+      const list = this.seg.pearls, i0 = this.pr.length, need = [0, 0]; for (let i = i0; i < list.length; i++) if (!list[i].got) need[list[i].big ? 1 : 0]++;
+      this.pool.forEach((q, big) => { if (need[big]) this.room(q, q.n + need[big]); });
+      const t = U.uTime.value, s0 = i0 < list.length ? list[i0].s : 0;
+      for (let i = i0; i < list.length; i++) {
+        const p = list[i], q = this.pool[p.big ? 1 : 0], e = { p, q, k: q.n, t0: pop ? t + (p.s - s0) * .008 : 0, on: !p.got }; this.pr.push(e); if (p.got) continue; q.n++; q.m.count = q.n;
+        q.m.setMatrixAt(e.k, pop ? HIDE : p.big ? compose(p.x, p.y + .1, -p.s, 0, 0, 0, 2.2) : _m.makeTranslation(p.x, p.y, -p.s)); q.m.instanceMatrix.needsUpdate = true;
+      }
     }
+    room(q, n) {
+      const old = q.m; if (old && old.instanceMatrix.count >= n) return;
+      const w = this.w, m = q.m = new T.InstancedMesh(w.geo.pearl, q.big ? w.mats.pearlBig : w.mats.pearl, n + (q.big ? 8 : 64)); m.castShadow = !w.opt.phone; m.count = q.n; m.boundingSphere = new T.Sphere(new T.Vector3(0, 2, -this.seg.len / 2), this.seg.len / 2 + 9);
+      if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array.subarray(0, q.n * 16)); this.g.remove(old); old.dispose(); this.live.splice(this.live.indexOf(old), 1); } this.g.add(m); this.live.push(m);
+    }
+    stepPearls(t, dt, run, near) {
+      if (this.pr.length < this.seg.pearls.length) this.addPearls(true);
+      for (const e of this.pr) {
+        if (!e.on) continue; const p = e.p, big = e.q.big; let m = null;
+        if (p.got) { e.on = false; m = HIDE; }
+        else if (p.pull && near) { const k = clamp(p.pull / .26, 0, 1), f = k * k, sc = big ? 2.2 - f * 1.2 : 1; m = compose(p.x + (run.x - p.x) * f, p.y + (run.y + .8 - p.y) * f, -(p.s + (run.s - p.s) * f), 0, 0, 0, sc); e.t0 = 0; }
+        else if (e.t0) { // 剛出現的：從地上彈起來，超過一點再縮回來
+          const u = (t - e.t0) / .34; if (u < 0) continue; const k = Math.min(1, u), q = k - 1, sc = 1 + 2.7 * q * q * q + 1.7 * q * q; m = compose(p.x, p.y + Math.sin(k * Math.PI) * .75 - .4 * (1 - k), -p.s, 0, 0, 0, Math.max(0, sc) * (big ? 2.2 : 1)); if (u >= 1) e.t0 = 0;
+        } else if (big) { const d = p.s - run.s; if (near ? d > -4 && d < 70 : p.s < 60) { m = compose(p.x, p.y + .12 + Math.sin(t * 2.4 + p.s) * .13, -p.s, 0, 0, 0, 2.2 + Math.sin(t * 5 + p.s) * .10); if (d < 45 && Math.random() < dt * 2.5) { const [X, Y, Z] = this.at(p.x + (Math.random() - .5) * .8, p.y + (Math.random() - .3) * .8, p.s - .3); this.w.spark(1, X, Y, Z, 0, .4, 0, .6, .45, SPARK); } } }
+        if (m) { e.q.m.setMatrixAt(e.k, m); e.q.m.instanceMatrix.needsUpdate = true; }
+      }
+    }
+
+    /* 撿得到的東西。殼包在泡泡裡；道具、字、寶箱、砲彈各有自己的輪廓，加上光柱和地上的光圈 */
     item(it) {
-      const w = this.w, g = new T.Group(); g.position.set(it.x, it.y + .15, -it.s); const sh = w.shells[it.type].clone(); sh.scale.setScalar(.92); g.add(sh);
-      const b = new T.Mesh(w.geo.bubble, w.sea.pick), ring = new T.Mesh(w.geo.blob, w.sea.ring); b.renderOrder = 6; ring.renderOrder = 1.1; ring.scale.set(2.5, 1, 4.6); g.add(b, ring); this.g.add(g); this.items.push({ it, g, sh, ring, a: 0 });
+      const w = this.w, g = new T.Group(), shell = !it.kind || it.kind === 'shell', v = { it, g, shell, a: 0 }; this.g.add(g); this.items.push(v);
+      if (shell) {
+        g.position.set(it.x, it.y + .15, -it.s); const sh = v.sh = (w.shells[it.type] || w.shells.teapot).clone(); sh.scale.setScalar(.92); g.add(sh);
+        const b = new T.Mesh(w.geo.bubble, w.sea.pick), ring = v.ring = new T.Mesh(w.geo.blob, w.sea.ring); b.renderOrder = 6; ring.renderOrder = 1.1; ring.scale.set(2.5, 1, 4.6); g.add(b, ring); return;
+      }
+      g.position.set(it.x, 0, -it.s); v.sh = this.mesh(w.kit[it.type] || w.kit[it.kind] || w.kit.star, w.mats.fx, { to: g, cast: true }); v.beam = this.mesh(w.kitGeo.beam, w.shine.beam[it.type] || w.shine.beam[it.kind] || w.shine.beam.letter, { to: g, order: 5 });
+    }
+    stepItem(v, t, dt, run, near) {
+      const it = v.it, w = this.w, g = v.g, sh = v.sh;
+      if (it.got) { if (g.visible) { g.visible = false; if (v.shell) { const [x, y, z] = this.at(it.x, it.y, it.s); w.burst(x, y, z, { n: 26, v: 5, up: 4, size: .22, life: .7, spread: .9 }); w.ring(x, .06, z, '#7ff5e6', 3, 0, .5); } } return; }
+      v.a = Math.min(1, v.a + dt * 3); const far = near ? smooth(8, 40, it.s - run.s) : 0, k = v.a * (1.08 + .5 * far), bob = Math.sin(t * 2.4 + it.s) * .13;     // 遠的畫大一點
+      if (v.shell) { g.scale.setScalar(k); g.position.y = it.y + .26 + Math.max(0, k - 1.08) * 1.3 + bob; sh.rotation.y = t * 1.5; sh.rotation.z = Math.sin(t * 1.3) * .15; v.ring.position.y = (.05 - g.position.y) / k; return; }
+      const type = it.type, face = type === 'slow' || type === 'ammo', a = t + it.s; g.scale.set(k, v.a, k); sh.scale.set(1, k / Math.max(.01, v.a), 1); sh.position.y = (it.y + .30 + Math.max(0, k - 1.08) * 1.1 + bob) / Math.max(.01, v.a);
+      if (it.kind === 'chest') { // 每隔一會兒就跳一下、抖一抖，像裡面有東西想出來
+        const c = a % 1.3, j = c < .45 ? Math.sin(c / .45 * Math.PI) : 0; sh.position.y = .78 * k + j * .55; sh.rotation.set(0, Math.sin(a * .8) * .35, Math.sin(t * 38) * .10 * j); if (near && far < .98 && Math.random() < dt * 9) { const [X, Y, Z] = this.at(it.x + (Math.random() - .5) * 1.1, 1.2, it.s - .4); w.spark(1, X, Y, Z, (Math.random() - .5), 1.8, (Math.random() - .5), .4, .55, SPARK, 0, .5); }
+      } else if (face) { sh.rotation.set(type === 'ammo' ? Math.sin(a * 2) * .2 : .12, t * (type === 'ammo' ? 2.6 : 1.7), type === 'ammo' ? 0 : Math.sin(a * 1.3) * .22); if (type === 'ammo' && near && far < .98 && Math.random() < dt * 16) { const [X, Y, Z] = this.at(it.x, sh.position.y + 1.0 * k, it.s); w.spark(3, X, Y, Z, (Math.random() - .5) * 2, 1.5, (Math.random() - .5) * 2, .3, .35, SPARK, 4, .5); } }
+      else sh.rotation.set(-.06, Math.sin(a * 1.9) * (it.kind === 'letter' ? .38 : .62), Math.sin(a * 1.3) * .08);                              // 有正面的東西左右擺，不整圈轉，字一直看得到
+    }
+
+    /* 地上的機關：水母彈床、加速水流 */
+    pad(p) {
+      const w = this.w, g = new T.Group(), v = { p, g, q: 1, qv: 0 }; g.position.set(p.x, 0, -p.s); this.g.add(g);
+      if (p.type === 'spring') { v.m = this.mesh(w.kit.spring, w.mats.fx, { to: g, cast: true, recv: true }); this.mesh(w.kitGeo.springBeam, w.shine.beam.spring, { to: g, order: 5 }); } else this.mesh(w.kitGeo.surge, w.shine.surge, { to: g, order: 1.15 });
+      return v;
+    }
+    stepPad(v, t, dt) {
+      if (v.p.used && !v.hit) { v.hit = true; if (v.m) { v.q = .3; v.qv = 7; } const [x, , z] = this.at(v.p.x, 0, v.p.s); this.w.ring(x, .1, z, v.m ? '#ff7fb8' : '#6fe8ff', v.m ? 3.6 : 3, 0, .5); }
+      if (!v.m) return; const h = Math.min(dt, .03); v.qv += ((1 - v.q) * 260 - v.qv * 7) * h; v.q = clamp(v.q + v.qv * h, .25, 1.9); const y = v.q * (1 + Math.sin(t * 3.4 + v.p.s) * .07), x = 1 / Math.sqrt(Math.max(.4, y)); v.m.scale.set(x, y, x);      // 踩下去壓扁，再晃個幾下
+    }
+
+    /* 終點拱門、格子地線、兩隻招手的大螯 */
+    finish(s) {
+      const w = this.w, g = new T.Group(); g.position.set(0, 0, -s); this.g.add(g); this.mesh(w.kit.goal, w.mats.fx, { to: g, cast: !w.opt.phone, recv: true });
+      const hands = [-1, 1].map(sd => { const m = this.mesh(w.kit.wave, w.mats.fx, { to: g, p: [sd * 5.35, 8.0, .2], s: [sd * 1.05, 1.05, 1.05], cast: false }); this.mesh(w.kitGeo.goalBeam, w.shine.beam.goal, { to: g, p: [sd * 5.0, 0, -.6], order: 5 }); return m; });
+      this.live.push({ tick: t => hands.forEach((m, i) => { m.rotation.z = (i ? -1 : 1) * (.25 + Math.sin(t * 5.2 + i * .9) * .42); m.position.y = 8.0 + Math.abs(Math.sin(t * 2.6)) * .18; }) });
     }
 
     update(dt, run, cam) {
@@ -490,21 +633,10 @@
       for (const l of this.live) if (l.tick) l.tick(t, dt, run);
       const near = run.seg === seg;
       for (const [o, g] of this.obs) if (g.tick && (near || o.s0 < 60)) g.tick(t, dt, run);
-      if (this.pv) {
-        let dirty = false;
-        seg.pearls.forEach((p, i) => {
-          if (this.gone[i]) return;
-          if (p.got) { this.gone[i] = 1; this.pv.setMatrixAt(i, _m.makeScale(0, 0, 0)); dirty = true; }
-          else if (p.pull && near) { const k = clamp(p.pull / .26, 0, 1), e = k * k; this.pv.setMatrixAt(i, _m.makeTranslation(p.x + (run.x - p.x) * e, p.y + (run.y + .8 - p.y) * e, -(p.s + (run.s - p.s) * e))); dirty = true; }
-        });
-        if (dirty) this.pv.instanceMatrix.needsUpdate = true;
-      }
+      this.stepPearls(t, dt, run, near);
       for (let i = this.items.length; i < seg.items.length; i++) this.item(seg.items[i]);
-      for (const v of this.items) {
-        if (v.it.got) { if (v.g.visible) { v.g.visible = false; const [x, y, z] = this.at(v.it.x, v.it.y, v.it.s); this.w.burst(x, y, z, { n: 26, v: 5, up: 4, size: .22, life: .7, spread: .9 }); } continue; }
-        v.a = Math.min(1, v.a + dt * 3); const k = v.a * (1.08 + (near ? .5 * smooth(8, 40, v.it.s - run.s) : 0)); v.g.scale.setScalar(k);     // 遠的畫大一點
-        v.g.position.y = v.it.y + .26 + Math.max(0, k - 1.08) * 1.3 + Math.sin(t * 2.4 + v.it.s) * .13; v.sh.rotation.y = t * 1.5; v.sh.rotation.z = Math.sin(t * 1.3) * .15; v.ring.position.y = (.05 - v.g.position.y) / k;
-      }
+      for (const v of this.items) this.stepItem(v, t, dt, run, near);
+      for (const v of this.pads) this.stepPad(v, t, dt);
     }
     dispose() { this.w.scene.remove(this.g); for (const g of this.own) g.dispose(); for (const m of this.live) if (m.isInstancedMesh) m.dispose(); }
   }

@@ -28,7 +28,18 @@ G.CFG = {
   INV_T: 1.6,         // 殼碎之後的無敵時間
 
   START_S: 10,        // 起跑點
-  ZONE_LEN: 720,      // 每個海域大約多長
+  ZONE_LEN: 600,      // 無盡模式裡，每個海域大約多長
+  ENDLESS: [0, 1, 4, 2, 5, 3, 6, 7, 8, 9],   // 無盡模式的海域順序（ZONES 的編號）
+
+  // 彈床、水流
+  SPRING_K: 1.75,     // 彈床初速是普通跳的幾倍
+  SURGE_T: 1.25,      // 加速水流持續幾秒
+
+  // 連擊：累積到這些點數就升一級倍率（×1～×8）；幾秒沒有新動作就掉一級
+  COMBO: [0, 12, 30, 55, 90, 135, 190, 260], COMBO_T: 3,
+  // 狂潮：集滿就發動，持續 FEVER_T 秒，一路撞碎、珍珠自動飛來、分數兩倍
+  FEVER_T: 6.5,
+  FEVER_GAIN: { pearl: .011, big: .07, near: .07, perfect: .05, stomp: .1, smash: .02, chest: .1 },
 };
 
 /* 殼＝血量＋能力 */
@@ -38,9 +49,22 @@ G.SHELLS = {
   float:  { name: '玻璃浮球', tag: '跳得遠', desc: '跳得更高，落得更慢。',               price: 400 },
   bell:   { name: '銅鈴',   tag: '撞得開',   desc: '撞碎三次障礙物才會破。',             price: 700, hp: 3 },
   can:    { name: '汽水罐', tag: '噴射',     desc: '一背上就噴射衝刺，誰也擋不住。',     price: 1000 },
+  drum:   { name: '太鼓',   tag: '落地震波', desc: '每次落地都咚一聲，震碎前方的障礙。', price: 1500 },
+  lamp:   { name: '紙燈籠', tag: '狂潮加快', desc: '狂潮集得更快，狂潮時間也更長。',     price: 2200 },
+  ingot:  { name: '金元寶', tag: '珍珠兩倍', desc: '撿到的每顆珍珠都算兩顆。',           price: 3500 },
 };
+G.DROP_SHELLS = ['teapot', 'conch', 'conch', 'float', 'float', 'bell', 'can', 'drum', 'lamp'];   // 路上會撿到的殼
 
-/* 四個海域：天空、光線、海水顏色，跑到下一區會慢慢變過去 */
+/* 路上撿到就生效的道具。t 是基本秒數，up 是每升一級多幾秒 */
+G.POWERS = {
+  magnet: { name: '吸珠貝',   tag: '珍珠全飛過來', t: 9,  up: 1.5, color: '#ff5f8f' },
+  double: { name: '雙倍海星', tag: '分數兩倍',     t: 10, up: 1.5, color: '#ffc21a' },
+  bubble: { name: '泡泡盾',   tag: '擋一次撞擊',   t: 20, up: 4,   color: '#6fe3ff' },
+  slow:   { name: '慢慢沙漏', tag: '時間變慢',     t: 6,  up: 1,   color: '#b48bff' },
+};
+G.WORD = ['借', '殼', '逃', '生'];   // 集滿四個字有大獎
+
+/* 八個海域，加上岸之後的兩區（land: true，兩旁沒有水牆，是開闊的沙灘）：天空、光線、海水顏色，跑到下一區會慢慢變過去 */
 G.ZONES = [
   { id: 'reef',  name: '珊瑚街',
     skyA: '#2f9fdc', skyB: '#d6f5ee', sun: '#fff0cf', sunI: 3.1, hemi: 1.0,
@@ -54,4 +78,22 @@ G.ZONES = [
   { id: 'bone',  name: '鯨落道',
     skyA: '#8db2c6', skyB: '#f7efe2', sun: '#fff8ec', sunI: 2.7, hemi: 1.15,
     fog: '#d6e4e0', fogD: 0.0098, deep: '#1c4a5e', mid: '#4d929b', top: '#c9efe4', glow: 0.2, cau: 0.6, stars: 0 },
+  { id: 'ice',   name: '冰晶峽',
+    skyA: '#4fa3e0', skyB: '#eafaff', sun: '#fff6ea', sunI: 2.6, hemi: 1.05,
+    fog: '#c4e8f5', fogD: 0.0080, deep: '#0c4a7a', mid: '#3aa5d0', top: '#d8fbff', glow: 0.35, cau: 0.9, stars: 0, sand: '#b4d2ff', sandK: 1.75, road: '#cfe0f2' },
+  { id: 'vent',  name: '火山灶',
+    skyA: '#2a1026', skyB: '#ff9a5c', sun: '#ffb488', sunI: 2.3, hemi: 0.75,
+    fog: '#8a3b34', fogD: 0.0085, deep: '#1c1230', mid: '#5c2a4a', top: '#ff9a5a', glow: 1.3, cau: 0.6, stars: 0, sand: '#5c5060', road: '#a3a4b8' },
+  { id: 'palace', name: '龍宮城',
+    skyA: '#0f7f8e', skyB: '#ffe9a8', sun: '#ffe9b8', sunI: 2.8, hemi: 1.0,
+    fog: '#8fd6bd', fogD: 0.0076, deep: '#04405a', mid: '#0a8f88', top: '#ffe79a', glow: 0.7, cau: 1.0, stars: 0, sand: '#efe0cc', road: '#dfe2d2' },
+  { id: 'bloom', name: '水母星河',
+    skyA: '#1a0b46', skyB: '#a04fd0', sun: '#ffc4f2', sunI: 1.8, hemi: 0.75,
+    fog: '#5a2f96', fogD: 0.0085, deep: '#160a45', mid: '#5a2aa0', top: '#ff8fe0', glow: 1.35, cau: 0.8, stars: 1, sand: '#8a78e8', road: '#a9a4e6' },
+  { id: 'beach', name: '金沙灘', land: true,
+    skyA: '#0b6fdc', skyB: '#a4def8', sun: '#fff0c4', sunI: 3.3, hemi: 1.2,
+    fog: '#b2e2f2', fogD: 0.0050, deep: '#0369a6', mid: '#0fb2c8', top: '#8ff5e0', glow: 0.12, cau: 0.0, stars: 0 },
+  { id: 'dusk',  name: '夕陽碼頭', land: true,
+    skyA: '#46379a', skyB: '#ff9c62', sun: '#ff9a55', sunI: 2.9, hemi: 0.85,
+    fog: '#ee9276', fogD: 0.0056, deep: '#46407e', mid: '#8f6296', top: '#ffc08c', glow: 1.0, cau: 0.0, stars: 0.35 },
 ];

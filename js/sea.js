@@ -22,7 +22,7 @@
     return new T.ShaderMaterial({ uniforms: { ...U, ...uniforms }, vertexShader: COMMON + vs, fragmentShader: COMMON + fs, ...rest });
   };
 
-  const S = G.sea = {};
+  const S = G.sea = { mat, OUT };                          // mat、OUT 也給 fx.js 做特效材質用
 
   // 大浪的側面剖面 (z, y)：-z 是它前進的方向。r0 是白沫和浪壁的分界、rc 是浪頂（沿剖面的比例）
   {

@@ -13,7 +13,7 @@
   /* 手臂姿勢：[肩 x, y, z, 腕 x, y, z]。腕 x 約 1.2 時大螯朝上 */
   const ARM = {
     rest: [0, 0, 0, 1.2, -.28, 1.2], dashR: [0, .95, -.1, .15, .2, 1.3], dashL: [0, -.9, -.2, .4, -2.1, 1.2],
-    hide: [0, -1.35, -.35, .5, -2.45, .4], panic: [0, .1, .42, 1.35, -.35, 1.1],
+    hide: [0, -1.35, -.35, .5, -2.45, .4], panic: [0, .1, .42, 1.35, -.35, 1.1], cheer: [-.1, -.35, .15, 1.35, -.28, 1.2],
   };
 
   class Crab {
@@ -78,13 +78,13 @@
       const pk = C('#f5705c'), pl = C('#ffb59c'), tl = new Build().add(sweep([[0, 0, -.12], [0, .05, .26], [.04, .3, .52], [.08, .58, .44], [.05, .62, .18]], t => .3 * (1 - t * .76), 18, 12, 'end'), { c: v => mix(pk, pl, .5 + .5 * Math.sin(v.length() * 26)), gloss: .35 });
       G.models.star(tl, [0, 0, .5], [1.5, 0, 0], .38, '#ff1f5e'); this.tail = this.group(this.tilt, 0, .5, .02); mk(tl.done(), this.tail);
 
-      Object.assign(this, { phase: 0, lean: 0, leanV: 0, sq: 1, sqV: 0, tuck: 0, roll: 0, look: 0, lag: 0, lagV: 0, time: 0, air: 0, pop: 0, dashK: 0, idleK: 0, bareK: 0, glance: 0, glanceT: 2, glanceGoal: 0, blink: 0, blinkT: 1.5, click: 0, tumble: 0 });
+      Object.assign(this, { phase: 0, lean: 0, leanV: 0, sq: 1, sqV: 0, tuck: 0, roll: 0, look: 0, lag: 0, lagV: 0, time: 0, air: 0, pop: 0, dashK: 0, idleK: 0, bareK: 0, glance: 0, glanceT: 2, glanceGoal: 0, blink: 0, blinkT: 1.5, click: 0, tumble: 0, big: 0, bigK: 0, bigV: 0, cheer: 0, cheerK: 0 });     // big 狂潮變大、cheer 過關跳舞：外面只設目標，這裡自己平滑
       this.setShell('teapot');
     }
     group(p, x = 0, y = 0, z = 0) { const g = new T.Group(); g.position.set(x, y, z); p.add(g); return g; }
     setShell(type) {
       if (this.shellMesh) this.spin.remove(this.shellMesh);
-      this.type = type; this.shellMesh = type ? this.shells[type].clone() : null;
+      this.type = type; this.shellMesh = type ? (this.shells[type] || this.shells.teapot).clone() : null;
       if (type) { this.spin.add(this.shellMesh); this.pop = 1; }
       this.tail.visible = !type || type === 'float'; this.tail.scale.setScalar(type ? .6 : 1);   // 玻璃浮球看得到裡面的尾巴
     }
@@ -102,11 +102,17 @@
       this.lagV += ((this.lean * 1.5 - this.lag) * 90 - this.lagV * 8) * dt; this.lag += this.lagV * dt;
       this.air = damp(this.air, st.ground || idle ? 0 : 1, 14, dt); this.tuck = damp(this.tuck, st.rolling && !dead ? 1 : 0, st.rolling ? 26 : 15, dt); this.pop = damp(this.pop, 0, 7, dt);
       this.dashK = damp(this.dashK, st.dash ? 1 : 0, 8, dt); this.idleK = damp(this.idleK, idle ? 1 : 0, 6, dt); this.bareK = damp(this.bareK, naked ? 1 : 0, 9, dt); this.look = damp(this.look, scared ? 1 : 0, 9, dt);
+      this.bigV += ((this.big - this.bigK) * 130 - this.bigV * 13) * Math.min(dt, .03); this.bigK = clamp(this.bigK + this.bigV * Math.min(dt, .03), -.05, 1.3); this.root.scale.setScalar(1 + .45 * this.bigK);          // 變大時會先衝過頭再縮回來
+      this.cheerK = damp(this.cheerK, this.cheer && !dead ? 1 : 0, 6, dt);
       const air = this.air, dash = this.dashK, look = this.look, bare = this.bareK, tk = naked ? 0 : this.tuck, flat = naked ? this.tuck : 0, run = idle || dead ? 0 : 1 - air, tl = this.tilt, sq = 1 / Math.sqrt(this.sq);
 
       tl.position.y = Math.abs(Math.sin(ph)) * (.07 + bare * .07) * run * (1 - tk) - flat * .2;
       tl.rotation.set(-clamp(st.vy || 0, -14, 14) * .018 * air * (1 - tk) - dash * .22 - run * .05, clamp(-(st.side || 0) * .03, -.4, .4) + Math.sin(ph) * .1 * bare * run, this.lean + Math.sin(ph) * (.045 + bare * .05) * run);
       tl.scale.set(sq, this.sq * (1 - flat * .42), sq);
+      const ch = this.cheerK, bt = t * 6.2, hop = Math.abs(Math.sin(bt)); if (ch > .01) { // 轉向鏡頭、左右跳、落地時壓扁一下
+        const P = G.POSE || { cam: .42, body: -1.4 }, land = Math.pow(1 - hop, 3) * .16 * ch;
+        tl.position.y += hop * .42 * ch; tl.position.x = Math.sin(bt) * .22 * ch; tl.rotation.y += (-P.cam - P.body + Math.sin(bt * .5) * .28) * ch; tl.rotation.z += Math.sin(bt) * .20 * ch; tl.rotation.x += -.06 * ch; tl.scale.x *= 1 + land; tl.scale.z *= 1 + land; tl.scale.y *= 1 - land * 1.3 + hop * .05 * ch;
+      } else tl.position.x = 0;
 
       // 縮進殼裡滾；停下時轉回正面
       if (tk > .02 && st.rolling) this.roll -= dt * Math.max(15, st.v * 1.25);
@@ -128,11 +134,11 @@
       this.click = Math.max(0, this.click - dt * 3.2);
       for (const c of this.claws) {
         const R = c.s > 0, sw = Math.sin(ph + (R ? 0 : Math.PI));
-        for (let i = 0; i < 6; i++) { let q = ARM.rest[i] + (ARM.panic[i] - ARM.rest[i]) * look; if (!R) q += (ARM.hide[i] - q) * bare; q += (ARM[R ? 'dashR' : 'dashL'][i] - q) * dash; c.pose[i] = damp(c.pose[i], q, 14, dt); }
-        const p = c.pose, free = R ? 1 : 1 - bare, wave = R ? this.idleK * Math.max(0, Math.sin(t * .9)) : 0;
-        c.sh.rotation.set(p[0] + sw * .2 * run, p[1] + Math.cos(ph) * .1 * run, p[2] + air * .3 * free + Math.sin(t * 1.8 + c.s) * .05 * this.idleK + look * free * Math.abs(Math.sin(t * 13 + c.s)) * .3 + wave * .15 + (R ? 0 : this.idleK * .5) + (dead ? .5 + Math.sin(t * 4 + c.s) * .3 : 0));
-        c.hand.rotation.set(p[3] + sw * .14 * run, p[4] + wave * Math.sin(t * 7) * .35, p[5]);
-        c.fg.rotation.x = Math.max(this.click > 0 ? Math.abs(Math.sin(this.click * 9)) : 0, look * Math.abs(Math.sin(t * 16)), wave * Math.abs(Math.sin(t * 7)) * .8, .3 + .12 * Math.sin(ph + t)) * .55;
+        for (let i = 0; i < 6; i++) { let q = ARM.rest[i] + (ARM.panic[i] - ARM.rest[i]) * look; if (!R) q += (ARM.hide[i] - q) * bare; q += (ARM[R ? 'dashR' : 'dashL'][i] - q) * dash * (1 - ch); q += (ARM.cheer[i] - q) * ch; c.pose[i] = damp(c.pose[i], q, 14, dt); }
+        const p = c.pose, free = R ? 1 : 1 - bare * (1 - ch), yay = ch * Math.sin(bt + (R ? 0 : 1.2)), wave = R ? this.idleK * Math.max(0, Math.sin(t * .9)) : 0;
+        c.sh.rotation.set(p[0] + sw * .2 * run, p[1] + Math.cos(ph) * .1 * run, p[2] + air * .3 * free + Math.sin(t * 1.8 + c.s) * .05 * this.idleK + look * free * Math.abs(Math.sin(t * 13 + c.s)) * .3 + wave * .15 + (R ? 0 : this.idleK * .5) + (dead ? .5 + Math.sin(t * 4 + c.s) * .3 : 0) + yay * .20);
+        c.hand.rotation.set(p[3] + sw * .14 * run, p[4] + yay * .26 + wave * Math.sin(t * 7) * .35, p[5]);
+        c.fg.rotation.x = Math.max(this.click > 0 ? Math.abs(Math.sin(this.click * 9)) : 0, look * Math.abs(Math.sin(t * 16)), ch * hop * 1.5, wave * Math.abs(Math.sin(t * 7)) * .8, .3 + .12 * Math.sin(ph + t)) * .55;
       }
       this.ants.forEach((a, i) => { a.rotation.x = Math.sin(t * 7 + i * 2) * .06 + (1 - this.idleK) * .26 + dash * .5; a.rotation.z = Math.sin(t * 5 + i * 3) * .06; });
 

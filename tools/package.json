@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "測試工具，遊戲本身不需要安裝任何東西",
+  "dependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

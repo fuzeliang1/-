@@ -1,0 +1,4 @@
+// 重算每關珍珠目標：不靠狂潮，路上全部的六成；頭目關照固定公式
+const path=require('path'),fs=require('fs');globalThis.G={};for(const f of ['config','meta','track','run'])require(path.join(process.argv[2],f+'.js'));
+const out=G.STAGES.map((st,k)=>{if(st.boss)return 60+st.ch*10;const t=new G.Track(st.seed,{stage:st});let s=t.first,v=0,c={};for(let i=0;i<30&&s;i++){t.grow(s,2);v+=s.pearls.filter(p=>!p.got&&(!s.goal||p.s<s.goal)).reduce((a,p)=>a+(p.big?10:1),0);for(const p of s.pads)c[p.type]=(c[p.type]||0)+1;for(const o of s.obs)if(['puffer','slider'].includes(o.type))c[o.type]=(c[o.type]||0)+1;if(s.goal)break;s=s.exits[0].seg;}console.log(st.id,st.focus.join(),v,JSON.stringify(c),G.goalText(st.goals[2]));return Math.max(25,Math.round(v*.6/5)*5);});
+const p=path.join(process.argv[2],'meta.js');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/PEARLS = \[.*?\]/,'PEARLS = ['+out.join(', ')+']'));console.log(out.join());

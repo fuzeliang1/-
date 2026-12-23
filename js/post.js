@@ -21,8 +21,9 @@
           gl_FragColor=vec4(c/12.,1.); }`, { t: { value: null }, px: { value: new T.Vector2() } });
       this.up.blending = T.AdditiveBlending; this.up.transparent = true;
       const U = this.u = { t: { value: null }, b: { value: null }, uTime: G.U.uTime, uNoise: G.U.uNoise, uMid: G.U.uMid, uDeep: G.U.uDeep, uTop: G.U.uTop, uSun: G.U.uSun, uGlow: G.U.uGlow,
-        bloom: { value: .5 }, speed: { value: 0 }, water: { value: 0 }, danger: { value: 0 }, foam: { value: 0 }, asp: { value: 1 }, dark: { value: 0 } };
-      this.comp = mk(`varying vec2 vUv; uniform sampler2D t,b,uNoise; uniform float uTime,bloom,speed,water,danger,foam,asp,dark; uniform vec3 uMid,uDeep,uTop,uSun; uniform float uGlow;
+        bloom: { value: .5 }, speed: { value: 0 }, water: { value: 0 }, danger: { value: 0 }, foam: { value: 0 }, asp: { value: 1 }, dark: { value: 0 },
+        gold: { value: 0 }, flash: { value: 0 }, cool: { value: 0 }, dim: { value: 0 } };        // 狂潮、一瞬間的亮閃、慢動作、夜路
+      this.comp = mk(`varying vec2 vUv; uniform sampler2D t,b,uNoise; uniform float uTime,bloom,speed,water,danger,foam,asp,dark,gold,flash,cool,dim; uniform vec3 uMid,uDeep,uTop,uSun; uniform float uGlow;
         // 浪從後面撲上來：先淹下緣和兩側，最後才到上方中間；退的時候順序相反，上方先露出來
         float froth(vec2 q){ float t=uTime; return texture2D(uNoise,q*vec2(.85,.30)-vec2(0.,t*.80)).r*.52 + texture2D(uNoise,q*vec2(2.1,.75)+vec2(.3,-t*1.35)).g*.30 + texture2D(uNoise,q*vec2(3.4,1.9)+vec2(.1,-t*2.2)).b*.18; }
         vec3 surge(vec3 col, vec2 uv){
@@ -48,11 +49,18 @@
           uv+=(f-o)*k*.09;
           vec3 col=texture2D(t,uv).rgb;
           if(speed>.001){ vec3 s=col; for(int i=1;i<8;i++) s+=texture2D(t, uv-(uv-.5)*speed*float(i)*.012*smoothstep(.12,.6,length(c))).rgb; col=s/8.; }
-          col+=texture2D(b,uv).rgb*bloom;
+          col+=texture2D(b,uv).rgb*bloom*(1.+.20*gold);
           col+=uTop*k*.10;
           float v=smoothstep(.95,.28,length(c*vec2(.92,1.05)));
           col*=mix(.62,1.,v);
           col=mix(col, uDeep*.6, danger*.55*smoothstep(.34,.78,length(c)));
+          // 夜路：只留中間一圈亮，前方的路在畫面中上，圈就擺在那裡
+          if(dim>.001){ float q=length((uv-vec2(.5,.50))*vec2(mix(1.15,1.5,step(1.,asp)),1.28)), m=smoothstep(.24,.72,q); col*=1.-dim*(.16+.76*m); col=mix(col, col*vec3(.62,.80,1.25), dim*m*.8); }
+          if(cool>.001){ float l=dot(col,vec3(.30,.59,.11)); col=mix(col, mix(vec3(l),col,.55)*vec3(.80,.90,1.32), cool*.72); col*=1.-cool*.42*smoothstep(.30,.80,length(c)); }
+          // 狂潮：顏色更飽和，邊緣往中間竄的金光
+          if(gold>.001){ float l=dot(col,vec3(.30,.59,.11)), R=length(c*vec2(1.,.92)), an=atan(c.y,c.x)*.159155, e=smoothstep(.30,.74,R), ray=texture2D(uNoise, vec2(an*5., R*.22-tm*.42)).r*.6+texture2D(uNoise, vec2(an*11.+.3, R*.16-tm*.75)).g*.4;
+            col=max(vec3(0.), mix(vec3(l),col,1.+.20*gold)); col*=mix(vec3(1.), vec3(1.10,1.02,.88), gold*.7); col=mix(col, mix(vec3(1.05,.42,.03), vec3(1.55,.98,.20), smoothstep(.45,.70,ray)), clamp(e*(.20+.95*smoothstep(.38,.66,ray))*(.88+.12*sin(tm*13.))*gold*.72,0.,.8)); }
+          if(flash>.001) col=mix(col, vec3(1.9,1.75,1.35), flash*(.42+.35*smoothstep(.0,.7,length(c))));
           // 水中
           float ca=min(texture2D(uNoise,uv*vec2(asp,1.)*1.1+tm*.03).a, texture2D(uNoise,uv*vec2(asp,1.)*1.6-tm*.025+.3).a);
           vec3 w=mix(uDeep,uMid,uv.y*.9+.1)*1.05+uTop*ca*.55*uv.y; col=mix(col, col*uTop*.35+w*.72, water);
